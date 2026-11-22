@@ -1,6 +1,6 @@
 id=erhai_switch
 name=erhai dual boot switch
-version=v0.4.1
-versionCode=7
-author=onepluspad-2pro-mainline
-description=Reboot the OnePlus Pad 2 Pro into mainline Ubuntu by rotating the boot triplet through the active slot. Ships the switcher script only; the boot images live on the Linux root filesystem.
+version=v0.4.2
+versionCode=8
+author=yzddmr6
+description=Reboot the OnePlus Pad 2 Pro into mainline Ubuntu by rotating the boot triplet through the active slot. Ships the switcher script only; the boot images live on the Linux root filesystem. © 2026 yzddmr6 · https://github.com/yzddmr6/onepluspad-2pro-mainline
