@@ -193,8 +193,8 @@ The base system comes from the official Ubuntu Desktop image. Device support is
 delivered as separate `erhai-*` packages; Ubuntu packages remain managed by APT.
 Firefox comes from Mozilla's APT repository (`erhai-firefox`) instead of the
 snap, so that it renders with the device graphics driver and updates through APT.
-The display-power adapter currently targets GNOME Settings Daemon 50; desktop
-major-version upgrades need compatibility checks.
+Some GNOME components carry device patches; desktop major-version upgrades
+need compatibility checks.
 
 For problem reports, include the model, firmware and package versions,
 reproduction steps and relevant logs. Remove credentials, serial numbers and

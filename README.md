@@ -179,8 +179,8 @@ sudo apt update && sudo apt full-upgrade
 
 基础系统来自官方 Ubuntu Desktop，设备适配通过独立的 `erhai-*` 软件包交付，Ubuntu
 软件包继续由 APT 管理。Firefox 从 Mozilla 官方 APT 源安装（`erhai-firefox`），不使用 Snap，
-以便使用设备图形驱动，并经 APT 更新。当前显示电源适配针对 GNOME Settings Daemon 50，桌面大版本
-升级需先核对兼容性。
+以便使用设备图形驱动，并经 APT 更新。部分 GNOME 组件带有设备补丁，桌面大版本升级需先核对
+兼容性。
 
 反馈问题时，请提供型号、固件与软件包版本、复现步骤及相关日志。分享前删除凭据、
 序列号和个人信息；使用交流可通过顶部的公众号与小红书进行。
