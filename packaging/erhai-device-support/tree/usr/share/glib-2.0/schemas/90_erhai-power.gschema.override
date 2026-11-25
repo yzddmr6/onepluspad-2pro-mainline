@@ -6,6 +6,3 @@ power-button-action='lock'
 
 [org.gnome.desktop.screensaver]
 lock-enabled=true
-
-[org.gnome.shell]
-enabled-extensions=['piano-osk-guard@io.github.piano', 'erhai-torch@erhai.local']
