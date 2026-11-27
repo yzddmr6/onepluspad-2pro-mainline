@@ -49,7 +49,7 @@
 - **适用设备**：一加平板 2 Pro，**OPD2413 / erhai / SM8750P**。支持 **12 GB / 16 GB 内存、512 GB 存储**机型，
   固件支持 ColorOS C.34 与 C.35，安装要求活动槽为 A。安装流程不适用于 OnePlus Pad 3、
   其他存储容量或分区布局。
-- **安装范围**：提供 512 GB 机型的首次分区、Linux 安装及既有布局重装流程。
+- **安装范围**：提供 512 GB 机型的首次分区、Linux 安装及既有布局重装流程，可以选双系统或只用 Linux（见[双系统或只用 Linux](#双系统或只用-linux)）。
   首次分区会清除 Android 数据；固件与布局要求见[安装与恢复说明](docs/FLASHING.md)。
 - **充电与续航** 电池温度在 0 °C 至 51 °C 以下时，兼容的 SUPERVOOC、UFCS 和 PPS 充电器可快充，高电量插入也可使用。系统随电池温度和电压调节功率，接近充满时逐步降流。兼容的 PD 或 QC 充电器可用 9 V 充电。
   Fastboot 不能作为充电方案。
@@ -69,6 +69,7 @@
 | 我想要 | 入口 |
 |---|---|
 | 了解目前能用哪些功能 | [硬件支持](#硬件支持) |
+| 选双系统还是只用 Linux | [双系统或只用 Linux](#双系统或只用-linux) |
 | 了解 Android 与 Ubuntu 如何切换 | [双系统切换](#双系统切换) |
 | 编译内核与设备组件 | [构建指南](docs/BUILD.md) |
 | 查看安装条件与恢复方式 | [安装与恢复说明](docs/FLASHING.md) |
@@ -79,6 +80,18 @@
 | 点亮或排查传感器 | [SSC 传感器](docs/SENSORS.md) |
 | 贡献代码或反馈问题 | [参与贡献](CONTRIBUTING.md) |
 | 查看版本记录 | [Changelog](CHANGELOG.md) |
+
+## 双系统或只用 Linux
+
+首次分区时选一种布局：
+
+| 布局 | Android（`userdata`） | Ubuntu `/`（`linux_rootfs`） | Ubuntu `/home`（`linux_data`） |
+|---|---|---|---|
+| 双系统（默认） | 200 GiB | 60 GiB | 其余，约 200 GiB |
+| 只用 Linux | 16 GiB | 60 GiB | 其余，约 384 GiB |
+
+- 两种布局只差分区工具的一个参数 `--android-gib 16`，其余安装步骤相同，见[首次准备 Linux 分区](docs/FLASHING.md#首次准备-linux-分区)。
+- 只用 Linux 时，Android 不能减到 0：安装要在 Android 里通过 KernelSU 写入 Ubuntu 启动镜像。留下的 16 GiB Android 能正常开机，可以按下面的方法切回去救急。
 
 ## 双系统切换
 

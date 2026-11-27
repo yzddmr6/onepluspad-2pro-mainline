@@ -50,7 +50,8 @@ primarily in Chinese.
   ColorOS C.34 and C.35 are supported, and installation needs active slot A.
   The installation procedure does not cover OnePlus Pad 3, other storage capacities or partition layouts.
 - **Installation scope:** first-time partition preparation, Linux installation
-  and reinstallation are provided for the 512 GB model. First-time partitioning
+  and reinstallation are provided for the 512 GB model, as a dual boot or Linux
+  only (see [Dual boot or Linux only](#dual-boot-or-linux-only)). First-time partitioning
   erases Android data. See the [installation and recovery guide](docs/FLASHING.en.md)
   for firmware and layout requirements.
 - **Power:** Compatible SUPERVOOC, UFCS and PPS chargers support fast charging from 0 °C to below 51 °C, including when connected at a high state of charge. Power follows cell temperature and voltage, tapering near full charge. Compatible PD and QC chargers support 9 V charging.
@@ -75,6 +76,7 @@ other firmware sources are listed in the [firmware notes](packaging/firmware/REA
 | I want to | Read |
 |---|---|
 | Check whether the tablet meets my needs | [Hardware support](#hardware-support) |
+| Choose a dual boot or Linux only | [Dual boot or Linux only](#dual-boot-or-linux-only) |
 | Switch between Android and Ubuntu | [Dual boot](#dual-boot) |
 | Build the kernel and device components | [Build guide](docs/BUILD.en.md) |
 | Check installation requirements and recovery | [Installation and recovery](docs/FLASHING.en.md) |
@@ -85,6 +87,18 @@ other firmware sources are listed in the [firmware notes](packaging/firmware/REA
 | Bring up or check the sensors | [SSC sensors](docs/SENSORS.en.md) |
 | Contribute code or report a problem | [Contributing](CONTRIBUTING.md) |
 | Read release history | [Changelog](CHANGELOG.md) |
+
+## Dual boot or Linux only
+
+Choose a layout when preparing the partitions for the first time:
+
+| Layout | Android (`userdata`) | Ubuntu `/` (`linux_rootfs`) | Ubuntu `/home` (`linux_data`) |
+|---|---|---|---|
+| Dual boot (default) | 200 GiB | 60 GiB | the rest, about 200 GiB |
+| Linux only | 16 GiB | 60 GiB | the rest, about 384 GiB |
+
+- The two layouts differ by one option of the partition tool, `--android-gib 16`; every other installation step is the same, see [Preparing Linux partitions for the first time](docs/FLASHING.en.md#preparing-linux-partitions-for-the-first-time).
+- With Linux only, Android cannot be reduced to zero: the installation writes the Ubuntu boot images from Android through KernelSU. The remaining 16 GiB Android boots normally, and you can switch back to it in an emergency as described below.
 
 ## Dual Boot
 

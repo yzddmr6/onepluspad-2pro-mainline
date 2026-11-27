@@ -71,8 +71,16 @@ KernelSU root 和 USB 调试权限。活动槽必须为 **A**，原厂固件须�
 已有 `linux_rootfs` / `linux_data` 的设备跳过本节，直接使用后面的重装步骤。
 
 该分区工具已在上述机型上完成分区创建和 Android 数据清除验证。
-分区方案为 Android 200 GiB、Linux 根分区 60 GiB，其余为 Linux 数据。
-它不改变活动槽、原厂启动镜像或其他 UFS 分区。
+可以选两种布局，只差 Android 的大小：
+
+| 布局 | Android（`userdata`） | Linux 根（`linux_rootfs`） | Linux 数据（`linux_data`，`/home`） |
+|---|---|---|---|
+| 双系统（默认） | 200 GiB | 60 GiB | 其余，约 200 GiB |
+| 只用 Linux | 16 GiB | 60 GiB | 其余，约 384 GiB |
+
+只用 Linux 时，下面两条 `prepare-dualboot.py` 命令都加上 `--android-gib 16`。查看方案和应用时用的值必须相同，否则工具拒绝应用。
+Android 最少保留 16 GiB，不能减到 0：后面的安装要在 Android 里通过 KernelSU 写入 Ubuntu 启动镜像，以后也能切回这个最小的 Android 救急。
+分区工具不改变活动槽、原厂启动镜像或其他 UFS 分区。
 
 按[构建指南](BUILD.md)装配 `out/desktop-root/rootfs.squashfs`，后面的安装使用同一文件。
 首次准备时它作为临时 RAM 桌面运行：该桌面的启动镜像携带单独构建的 `erhai-debug` 包，在内存中安装以提供
@@ -151,7 +159,7 @@ fastboot -s "$device_serial" erase metadata
 fastboot -s "$device_serial" reboot
 ```
 
-完成 Android 的初始化；若原厂恢复界面要求格式化数据，完成该步骤。重新安装 KernelSU
+完成 Android 的初始化；若原厂恢复界面要求格式化数据，完成该步骤。只用 Linux 时，Android 只为安装 KernelSU 和切换模块开机，账户登录等可选设置都可以跳过。重新安装 KernelSU
 管理应用，恢复 USB 调试，并在 KernelSU 的“超级用户”中允许 **Shell（ADB）** 使用 root。
 清除 Android 数据会重置这项授权；仅开启 USB 调试还不够。从电脑把模块传到平板：
 

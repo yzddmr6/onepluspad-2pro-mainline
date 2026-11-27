@@ -4,6 +4,9 @@
 
 Print the plan and save a GPT backup by default. Applying the plan destroys
 Android userdata; the caller must explicitly request --erase-android.
+--android-gib sets the Android size: 200 GiB keeps a full dual boot, 16 GiB
+(the minimum) gives the rest to Linux while Android stays bootable for the
+installer and for recovery.
 Partition editing uses the distribution's sgdisk, not a private GPT writer.
 """
 import argparse
@@ -17,6 +20,10 @@ import subprocess
 GIB = 1024 ** 3
 SECTOR = 4096
 DISK = '/dev/sda'
+ANDROID_GIB = 200
+MIN_ANDROID_GIB = 16
+ROOT_GIB = 60
+MIN_HOME_GIB = 8
 
 
 def run(*args):
@@ -24,8 +31,8 @@ def run(*args):
                                    env={**os.environ, 'LC_ALL': 'C'})
 
 
-def layout_commands(disk, info, last):
-    """Keep userdata's identity and start; reserve 200 GiB Android and 60 GiB root."""
+def layout_commands(disk, info, last, android_gib=ANDROID_GIB):
+    """Keep userdata's identity and start; give Android android_gib and the root 60 GiB."""
     start = int(re.search(r'First sector: (\d+)', info)[1])
     end = int(re.search(r'Last sector: (\d+)', info)[1])
     if start != 3617586 or end != last:
@@ -33,12 +40,14 @@ def layout_commands(disk, info, last):
     guid = re.search(r'Partition unique GUID: ([A-Fa-f0-9-]+)', info)[1]
     kind = re.search(r'Partition GUID code: ([A-Fa-f0-9-]+)', info)[1]
     flags = re.search(r'Attribute flags: ([A-Fa-f0-9]+)', info)[1]
-    android_end = start + 200 * GIB // SECTOR - 1
+    if android_gib < MIN_ANDROID_GIB:
+        raise RuntimeError(f'Android needs at least {MIN_ANDROID_GIB} GiB to start for installation and recovery')
+    android_end = start + android_gib * GIB // SECTOR - 1
     alignment = 8 * 1024 ** 2 // SECTOR
     root_start = (android_end + alignment) // alignment * alignment
-    root_end = root_start + 60 * GIB // SECTOR - 1
-    if last - root_end < 128 * GIB // SECTOR:
-        raise RuntimeError('Not the supported 512 GB disk geometry')
+    root_end = root_start + ROOT_GIB * GIB // SECTOR - 1
+    if last - root_end < MIN_HOME_GIB * GIB // SECTOR:
+        raise RuntimeError(f'Android {android_gib} GiB leaves less than {MIN_HOME_GIB} GiB for Linux data')
     return ['sgdisk', '--set-alignment=1', '--delete=15',
             f'--new=15:{start}:{android_end}', f'--typecode=15:{kind}',
             f'--partition-guid=15:{guid}', f'--attributes=15:=:0x{flags}',
@@ -48,7 +57,7 @@ def layout_commands(disk, info, last):
             '--change-name=17:linux_data', disk]
 
 
-def inspect():
+def inspect(android_gib):
     model = Path('/sys/firmware/devicetree/base/model').read_text().rstrip('\0')
     cmdline = Path('/proc/cmdline').read_text().split()
     # ABL replaces the source DTS model with its stock erhai board label.
@@ -80,27 +89,30 @@ def inspect():
         raise RuntimeError('A partition on sda is mounted; unmount it before proceeding')
     last = int(re.search(r'last usable sector is (\d+)', table)[1])
     info = run('sgdisk', '--info=15', DISK)
-    return table, layout_commands(DISK, info, last)
+    return table, layout_commands(DISK, info, last, android_gib)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--backup', type=Path, default=Path('/run/erhai-gpt-backup.bin'))
     parser.add_argument('--erase-android', action='store_true', help='Apply the plan; Android data must subsequently be erased in Fastboot')
+    parser.add_argument('--android-gib', type=int, default=ANDROID_GIB,
+                        help=f'Android userdata size in GiB (default {ANDROID_GIB}; {MIN_ANDROID_GIB} for a Linux-only layout); '
+                             'use the same value when applying')
     args = parser.parse_args()
     if os.geteuid() != 0:
         parser.error('Run as root in the temporary RAM desktop')
     os.umask(0o077)
     with Path('/run/erhai-partition.lock').open('w') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        table, command = inspect()
+        table, command = inspect(args.android_gib)
         record = args.backup.with_suffix('.json')
         serial = next((x.split('=', 1)[1] for x in Path('/proc/cmdline').read_text().split()
                        if x.startswith(('oplusboot.serialno=', 'androidboot.serialno='))), None)
         if not serial:
             raise RuntimeError('Device serial is missing')
         print(table)
-        print('New layout: Android 200 GiB, Linux root 60 GiB, Linux home uses the remainder.')
+        print(f'New layout: Android {args.android_gib} GiB, Linux root {ROOT_GIB} GiB, Linux home uses the remainder.')
         if not args.erase_android:
             if args.backup.exists() or record.exists():
                 raise RuntimeError('Backup already exists; keep it and use --erase-android only after saving it on the host')

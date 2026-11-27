@@ -86,9 +86,18 @@ accounts and files. Back up personal data to the host first.** Skip this section
 if `linux_rootfs` and `linux_data` already exist.
 
 Partition creation and Android data erasure have been tested on the device
-specified above. The allocation is 200 GiB Android, 60 GiB Linux root and the
-remaining space for Linux home. It leaves the active slot, stock boot images
-and other UFS partitions unchanged.
+specified above. Two layouts are available; they differ only in the Android size:
+
+| Layout | Android (`userdata`) | Linux root (`linux_rootfs`) | Linux data (`linux_data`, `/home`) |
+|---|---|---|---|
+| Dual boot (default) | 200 GiB | 60 GiB | the rest, about 200 GiB |
+| Linux only | 16 GiB | 60 GiB | the rest, about 384 GiB |
+
+For Linux only, add `--android-gib 16` to both `prepare-dualboot.py` commands below. Showing the
+plan and applying it must use the same value, or the tool refuses to apply. Android keeps at least
+16 GiB and cannot be reduced to zero: the installation later writes the Ubuntu boot images from
+Android through KernelSU, and you can switch back to this minimal Android in an emergency.
+The tool leaves the active slot, stock boot images and other UFS partitions unchanged.
 
 Follow the [build guide](BUILD.en.md) to assemble `out/desktop-root/rootfs.squashfs`;
 the installation below uses the same file. Preparation runs it as a temporary
@@ -175,7 +184,9 @@ fastboot -s "$device_serial" erase metadata
 fastboot -s "$device_serial" reboot
 ```
 
-Complete Android setup. If stock recovery requests a data format, complete that
+Complete Android setup. For Linux only, Android starts just to install KernelSU and the switch
+module, so optional steps such as signing in to an account can be skipped. If stock recovery
+requests a data format, complete that
 step. Reinstall the KernelSU manager, enable USB debugging, and grant **Shell (ADB)**
 root access under KernelSU's Superuser page. Erasing Android data resets this
 grant; enabling USB debugging alone is not enough. Transfer the module from the host:
