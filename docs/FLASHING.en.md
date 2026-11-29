@@ -181,8 +181,14 @@ Fastboot, run these commands on the host:
 set -e
 fastboot -s "$device_serial" erase userdata
 fastboot -s "$device_serial" erase metadata
+fastboot -s "$device_serial" erase frp
 fastboot -s "$device_serial" reboot
 ```
+
+`frp` holds the factory reset protection record left by the previous Android screen lock, and the key
+that releases it lives in `userdata`, so it is erased with it. If only `userdata` is erased, a tablet that
+had a screen lock can no longer set one in Android, and therefore cannot enroll fingerprints or faces.
+Android rebuilds `frp` at boot.
 
 Complete Android setup. For Linux only, Android starts just to install KernelSU and the switch
 module, so optional steps such as signing in to an account can be skipped. If stock recovery
@@ -282,6 +288,10 @@ Returning to the existing Android system does not restore a factory partition
 layout. Full stock recovery also depends on matching firmware, layout and user
 data. A general recovery procedure has not been independently hardware-validated
 by this project.
+
+If Android cannot set a screen lock, so fingerprints and faces cannot be enrolled, Android's data was erased
+without `frp`. In Fastboot run `fastboot -s "$device_serial" erase frp` and reboot. Android rebuilds it;
+Android and Linux data are not affected.
 
 Keep this tablet's boot-image and calibration backups. Never restore another
 device's calibration, addresses or persist partition. Keep the bootloader unlocked

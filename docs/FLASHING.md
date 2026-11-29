@@ -156,8 +156,11 @@ python3 /run/prepare-dualboot.py --erase-android && reboot bootloader
 set -e
 fastboot -s "$device_serial" erase userdata
 fastboot -s "$device_serial" erase metadata
+fastboot -s "$device_serial" erase frp
 fastboot -s "$device_serial" reboot
 ```
+
+`frp` 保存着之前 Android 锁屏留下的恢复出厂保护记录，解除保护所需的密钥存放在 `userdata` 里，随它一起被清除。只擦 `userdata` 的话，之前设过锁屏的平板在 Android 中无法再设置锁屏，也就无法录入指纹和人脸；Android 启动时会重建 `frp`。
 
 完成 Android 的初始化；若原厂恢复界面要求格式化数据，完成该步骤。只用 Linux 时，Android 只为安装 KernelSU 和切换模块开机，账户登录等可选设置都可以跳过。重新安装 KernelSU
 管理应用，恢复 USB 调试，并在 KernelSU 的“超级用户”中允许 **Shell（ADB）** 使用 root。
@@ -234,6 +237,9 @@ python3 tools/install.py --serial "$device_serial" --work "$install_work" --phas
 
 切换回既有 Android 不等于恢复出厂布局。完整原厂恢复还涉及匹配固件、分区布局及
 用户数据，本项目尚未提供经过独立真机验收的通用恢复流程。
+
+Android 无法设置锁屏、指纹和人脸也录不进去时，说明清除 Android 数据时没有一并擦除 `frp`。进入 Fastboot 执行
+`fastboot -s "$device_serial" erase frp` 后重启即可；Android 会重建它，不影响 Android 和 Linux 的数据。
 
 保留本机启动镜像及校准备份；不得使用其他设备的校准、地址或 persist。
 设备仍含非原厂镜像时不要重新锁定 Bootloader。

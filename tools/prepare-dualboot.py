@@ -129,7 +129,7 @@ def main():
         print(verification)
         if 'No problems found' not in verification:
             raise RuntimeError('Partition verification failed; keep the backup and do not erase userdata')
-        print('Layout written. Reboot to Fastboot, erase userdata and metadata, then boot Android.')
+        print('Layout written. Reboot to Fastboot, erase userdata, metadata and frp, then boot Android.')
         print('Keep the GPT backup on the host. Do not run the preparation step again.')
 
 
