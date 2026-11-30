@@ -1,0 +1,9 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+.erhai-osk-edit-bar {
+    spacing: 4px;
+    padding-bottom: 4px;
+}
+
+.erhai-osk-edit-key {
+    min-height: 2em;
+}
