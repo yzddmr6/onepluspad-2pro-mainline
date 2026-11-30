@@ -1,24 +1,33 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// Tablet layout for the GNOME Shell 50 on-screen keyboard.
+// Tablet behaviour for the GNOME Shell 50 on-screen keyboard. Line numbers
+// refer to js/ui/keyboard.js of gnome-shell 50.1.
 //
-// Width: Keyboard._setActiveLevel() (js/ui/keyboard.js:1688) hands the key
-// grid's column:row ratio to an AspectContainer, whose vfunc_allocate()
-// (keyboard.js:64) narrows the box to that ratio and centres it. The height
-// is fixed by Keyboard._relayout() (keyboard.js:1624) to a third of a
-// landscape monitor, so on a 3392x2400 panel the keys take only the middle of
-// the screen. The grid itself is homogeneous and expands (KeyContainer,
-// keyboard.js:81), so giving the container a ratio no box can reach leaves
-// its allocation untouched and the keys widen to the full keyboard.
+// Width: Keyboard._setActiveLevel() (1688) hands the key grid's column:row
+// ratio to an AspectContainer, whose vfunc_allocate() (64) narrows the box to
+// that ratio and centres it. The height is fixed by Keyboard._relayout()
+// (1624) to a third of a landscape monitor, so on a 3392x2400 panel the keys
+// take only the middle of the screen. The grid is homogeneous and expands
+// (KeyContainer, 81), so a ratio no box can reach leaves the allocation
+// untouched and the keys widen to the full keyboard.
 //
-// Editing row: the stock layouts have no Ctrl, Tab or arrow keys, and the
-// shell keeps no clipboard history. A row above the keys sends Esc, Tab, the
-// arrows and Ctrl+A/X/C/V through the keyboard's own virtual device
-// (KeyboardController.keyvalPress/keyvalRelease, keyboard.js:2107). Recent
-// clipboard text is collected from Meta.Selection owner changes, kept in
-// memory only, at most HISTORY_SIZE entries, and dropped when the extension
-// is disabled; the extension is not enabled on the lock screen, so the list
-// is never shown there.
+// Held keys: a key with a keyval (the arrows of the stock layouts) sends
+// press and release together when the finger lifts (Key._release, 312), so
+// holding it does nothing. Here the press goes out on touch-down and the
+// release on lift through the same virtual keyboard; key repeat then comes
+// from the normal keyboard repeat of the client, with no timer here.
+//
+// Modifiers: _setActiveLevel() calls _disableAllModifiers() (1684) on every
+// level change, so tapping Shift after a latched Ctrl drops the Ctrl. The
+// latched modifiers are kept across level changes within one layout.
+//
+// Editing row: Esc, Tab, select all, cut, copy, paste and a history of
+// recent clipboard text that can be cleared together with the clipboard
+// itself. In terminals, where Ctrl+C interrupts the running
+// program, copy and paste use Ctrl+Shift+C/V. The history is collected from
+// Meta.Selection owner changes, held in memory only (at most HISTORY_SIZE
+// entries) and dropped when the extension is disabled; the extension does
+// not run on the lock screen.
 import Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
 import St from 'gi://St';
@@ -33,22 +42,38 @@ const FILL_RATIO = 1e6;
 const HISTORY_SIZE = 10;
 const LABEL_CHARS = 40;
 
-const KEYS = [
+// Window classes / application IDs whose copy and paste are Ctrl+Shift+C/V.
+const TERMINALS = new Set([
+    'org.gnome.terminal', 'gnome-terminal-server', 'org.gnome.ptyxis', 'ptyxis',
+    'org.gnome.console', 'kgx', 'kitty', 'alacritty', 'foot', 'footclient',
+    'com.mitchellh.ghostty', 'org.wezfurlong.wezterm', 'xterm', 'konsole',
+    'org.kde.konsole', 'tilix', 'com.gexperts.tilix', 'terminator',
+]);
+
+const EDIT_KEYS = [
     {label: 'Esc', keyval: Clutter.KEY_Escape},
     {label: 'Tab', keyval: Clutter.KEY_Tab},
-    {label: '←', keyval: Clutter.KEY_Left},
-    {label: '↑', keyval: Clutter.KEY_Up},
-    {label: '↓', keyval: Clutter.KEY_Down},
-    {label: '→', keyval: Clutter.KEY_Right},
     {label: 'Select all', ctrl: Clutter.KEY_a},
-    {label: 'Cut', ctrl: Clutter.KEY_x},
-    {label: 'Copy', ctrl: Clutter.KEY_c},
-    {label: 'Paste', ctrl: Clutter.KEY_v},
+    {label: 'Cut', ctrl: Clutter.KEY_x, terminal: Clutter.KEY_C},
+    {label: 'Copy', ctrl: Clutter.KEY_c, terminal: Clutter.KEY_C},
+    {label: 'Paste', ctrl: Clutter.KEY_v, terminal: Clutter.KEY_V},
     {label: 'Clipboard', history: true},
 ];
 
-// Same outside-touch handling as the shell's LanguageSelectionPopup
-// (keyboard.js:158): the keyboard is not a modal, so the menu closes itself.
+function controller() {
+    return Main.keyboard._keyboard?._keyboardController ?? null;
+}
+
+function focusIsTerminal() {
+    const window = global.display.focus_window;
+    if (!window)
+        return false;
+    return [window.get_wm_class(), window.get_wm_class_instance(), window.get_sandboxed_app_id()]
+        .some(name => name && TERMINALS.has(name.toLowerCase()));
+}
+
+// Same outside-touch handling as the shell's LanguageSelectionPopup (158):
+// the keyboard is not a modal, so the menu closes itself.
 class HistoryPopup extends PopupMenu.PopupMenu {
     constructor(sourceActor) {
         super(sourceActor, 0.5, St.Side.BOTTOM);
@@ -89,14 +114,24 @@ export default class OskTabletExtension extends Extension {
     enable() {
         this._history = [];
         this._popup = null;
+        this._keyClass = null;
+        this._keyOriginal = null;
         this._original = {
             setActiveLevel: Keyboard.prototype._setActiveLevel,
             relayout: Keyboard.prototype._relayout,
         };
         const self = this;
         Keyboard.prototype._setActiveLevel = function (...args) {
+            const kept = this._modifiers ? [...this._modifiers] : [];
+            const sameLayout = this._currentPage != null && this._layers != null &&
+                Object.values(this._layers).includes(this._currentPage);
             self._original.setActiveLevel.apply(this, args);
+            if (sameLayout) {
+                for (const keyval of kept)
+                    this._setModifierEnabled(keyval, true);
+            }
             self._fill(this);
+            self._patchKeys(this);
         };
         Keyboard.prototype._relayout = function (...args) {
             self._original.relayout.apply(this, args);
@@ -113,6 +148,7 @@ export default class OskTabletExtension extends Extension {
         if (keyboard) {
             this._attach(keyboard);
             this._fill(keyboard);
+            this._patchKeys(keyboard);
         }
     }
 
@@ -120,6 +156,11 @@ export default class OskTabletExtension extends Extension {
         Keyboard.prototype._setActiveLevel = this._original.setActiveLevel;
         Keyboard.prototype._relayout = this._original.relayout;
         this._original = null;
+        if (this._keyClass) {
+            Object.assign(this._keyClass.prototype, this._keyOriginal);
+            this._keyClass = null;
+            this._keyOriginal = null;
+        }
         global.display.get_selection().disconnectObject(this);
         this._popup?.destroy();
         this._popup = null;
@@ -142,20 +183,63 @@ export default class OskTabletExtension extends Extension {
         container.queue_relayout();
     }
 
+    // Key is not exported; take its class from a key of the current layout.
+    _patchKeys(keyboard) {
+        if (this._keyClass || !keyboard._layers)
+            return;
+        let key = null;
+        for (const page of Object.values(keyboard._layers)) {
+            key = page.get_children().find(child => child.keyButton && '_keyval' in child);
+            if (key)
+                break;
+        }
+        if (!key)
+            return;
+        const proto = key.constructor.prototype;
+        this._keyClass = key.constructor;
+        this._keyOriginal = {_press: proto._press, _release: proto._release, cancel: proto.cancel};
+        const original = this._keyOriginal;
+        proto._press = function (button, ...rest) {
+            const device = controller();
+            if (device && button === this.keyButton && this._keyval && !this._hasAction &&
+                this._extendedKeys.length === 0) {
+                device.keyvalPress(this._keyval);
+                this._erhaiHeld = device;
+            }
+            return original._press.call(this, button, ...rest);
+        };
+        proto._release = function (...args) {
+            if (this._erhaiHeld) {
+                this._erhaiHeld.keyvalRelease(this._keyval);
+                this._erhaiHeld = null;
+                // The press already went out; skip the press+release pair.
+                this._pressed = false;
+            }
+            return original._release.apply(this, args);
+        };
+        proto.cancel = function (...args) {
+            if (this._erhaiHeld) {
+                this._erhaiHeld.keyvalRelease(this._keyval);
+                this._erhaiHeld = null;
+            }
+            return original.cancel.apply(this, args);
+        };
+    }
+
     _attach(keyboard) {
         if (keyboard._erhaiEditBar || !keyboard._aspectContainer)
             return;
         const bar = new St.BoxLayout({style_class: 'erhai-osk-edit-bar', x_expand: true});
-        for (const spec of KEYS) {
+        for (const spec of EDIT_KEYS) {
             const button = new St.Button({
                 label: spec.label,
                 style_class: 'keyboard-key erhai-osk-edit-key',
                 can_focus: false,
                 x_expand: true,
             });
-            const activate = () => this._activate(keyboard, spec, button);
-            // Press handling as in the shell's Suggestions (keyboard.js:134):
-            // act on press and stop the event so no focus moves.
+            const activate = () => this._activate(spec, button);
+            // Press handling as in the shell's Suggestions (134): act on
+            // press and stop the event so no focus moves.
             button.connect('button-press-event', () => {
                 activate();
                 return Clutter.EVENT_STOP;
@@ -172,25 +256,40 @@ export default class OskTabletExtension extends Extension {
         keyboard._erhaiEditBar = bar;
     }
 
-    _activate(keyboard, spec, button) {
-        const controller = keyboard._keyboardController;
-        if (!controller)
+    _activate(spec, button) {
+        const device = controller();
+        if (!device)
             return;
         if (spec.history) {
-            this._showHistory(keyboard, button);
+            this._showHistory(button);
         } else if (spec.ctrl) {
-            this._sendCtrl(controller, spec.ctrl);
+            if (spec.terminal && focusIsTerminal())
+                this._sendCombo(device, [Clutter.KEY_Control_L, Clutter.KEY_Shift_L], spec.terminal);
+            else
+                this._sendCombo(device, [Clutter.KEY_Control_L], spec.ctrl);
         } else {
-            controller.keyvalPress(spec.keyval);
-            controller.keyvalRelease(spec.keyval);
+            device.keyvalPress(spec.keyval);
+            device.keyvalRelease(spec.keyval);
         }
     }
 
-    _sendCtrl(controller, keyval) {
-        controller.keyvalPress(Clutter.KEY_Control_L);
-        controller.keyvalPress(keyval);
-        controller.keyvalRelease(keyval);
-        controller.keyvalRelease(Clutter.KEY_Control_L);
+    _sendCombo(device, modifiers, keyval) {
+        for (const modifier of modifiers)
+            device.keyvalPress(modifier);
+        device.keyvalPress(keyval);
+        device.keyvalRelease(keyval);
+        for (const modifier of [...modifiers].reverse())
+            device.keyvalRelease(modifier);
+    }
+
+    _paste() {
+        const device = controller();
+        if (!device)
+            return;
+        if (focusIsTerminal())
+            this._sendCombo(device, [Clutter.KEY_Control_L, Clutter.KEY_Shift_L], Clutter.KEY_V);
+        else
+            this._sendCombo(device, [Clutter.KEY_Control_L], Clutter.KEY_v);
     }
 
     _recordClipboard() {
@@ -201,7 +300,7 @@ export default class OskTabletExtension extends Extension {
         });
     }
 
-    _showHistory(keyboard, button) {
+    _showHistory(button) {
         this._popup?.destroy();
         this._popup = new HistoryPopup(button);
         if (this._history.length === 0) {
@@ -217,11 +316,19 @@ export default class OskTabletExtension extends Extension {
                 // set_text() makes the shell the clipboard owner before it
                 // returns, so the paste request that follows reads this text.
                 St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, text);
-                const controller = keyboard._keyboardController;
-                if (controller)
-                    this._sendCtrl(controller, Clutter.KEY_v);
+                this._paste();
             });
             item.can_focus = false;
+        }
+        if (this._history.length > 0) {
+            this._popup.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+            const clear = this._popup.addAction('Clear history and clipboard', () => {
+                this._history = [];
+                // Replace the current clipboard content too; the owner change
+                // this causes records nothing because the text is empty.
+                St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, '');
+            });
+            clear.can_focus = false;
         }
         Main.layoutManager.addTopChrome(this._popup.actor);
         this._popup.open(true);
