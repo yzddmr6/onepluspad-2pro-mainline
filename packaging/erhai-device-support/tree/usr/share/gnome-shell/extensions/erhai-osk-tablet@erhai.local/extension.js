@@ -36,12 +36,18 @@
 // history. Keys act on release and stop every press, release and touch
 // event, as the stock keys do (Key._makeKey, 368); an event that reaches the
 // stage moves key focus and Keyboard._onKeyFocusChanged() (1364) closes the
-// keyboard. The history opens inside the same row instead of a popup menu
-// for the same reason. In terminals, where Ctrl+C interrupts the running
+// keyboard. Key focus that lands inside the keyboard box or the clipboard
+// menu is ignored the way the stock code ignores its extended-key popups, so
+// neither the editing keys nor the menu close the keyboard. In terminals, where Ctrl+C interrupts the running
 // program, copy and paste use Ctrl+Shift+C/V. The history is collected from
 // Meta.Selection owner changes, held in memory only (at most HISTORY_SIZE
 // entries), can be cleared together with the clipboard, and is dropped when
 // the extension is disabled; the extension does not run on the lock screen.
+//
+// Diagnostics: until the device behaviour is understood, every way the
+// keyboard closes, the Fcitx5 name state and the path each commit takes are
+// logged to the journal with the prefix "erhai-osk". Typed text is not
+// logged, only its length.
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import Meta from 'gi://Meta';
@@ -49,12 +55,13 @@ import St from 'gi://St';
 
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {Keyboard} from 'resource:///org/gnome/shell/ui/keyboard.js';
 
 // Larger than any real width:height, so AspectContainer never narrows the box.
 const FILL_RATIO = 1e6;
 const HISTORY_SIZE = 10;
-const LABEL_CHARS = 24;
+const LABEL_CHARS = 40;
 const FCITX5_NAME = 'org.fcitx.Fcitx5';
 
 // Window classes / application IDs whose copy and paste are Ctrl+Shift+C/V.
@@ -129,6 +136,68 @@ function makeKey(label, onActivate, styleClass = '') {
     return button;
 }
 
+// The keyboard binds its focus and panel-state handlers when it is built
+// (keyboard.js 1291-1296), so a prototype change reaches only keyboards built
+// afterwards. Rebuild the current one through the manager's own switch.
+function rebuildKeyboard() {
+    const manager = Main.keyboard;
+    if (!manager._keyboard)
+        return;
+    manager._keyboard.setCursorLocation(null);
+    manager._keyboard.destroy();
+    manager._keyboard = null;
+    manager._bottomDragGesture.enabled = true;
+    manager._syncEnabled();
+}
+
+function log(message) {
+    console.log(`erhai-osk: ${message}`);
+}
+
+function describe(actor) {
+    if (!actor)
+        return 'none';
+    return `${actor.constructor?.name ?? 'actor'}${actor.style_class ? `.${actor.style_class}` : ''}`;
+}
+
+// Same outside-touch handling as the shell's LanguageSelectionPopup (158):
+// the keyboard is not a modal, so the menu closes itself.
+class HistoryPopup extends PopupMenu.PopupMenu {
+    constructor(sourceActor) {
+        super(sourceActor, 0.5, St.Side.BOTTOM);
+        sourceActor.connectObject('notify::mapped', () => {
+            if (!sourceActor.is_mapped())
+                this.close(true);
+        }, this);
+    }
+
+    _onCapturedEvent(actor, event) {
+        const target = global.stage.get_event_actor(event);
+        if (target && (target === this.actor || this.actor.contains(target)))
+            return Clutter.EVENT_PROPAGATE;
+        const type = event.type();
+        if (type === Clutter.EventType.BUTTON_RELEASE || type === Clutter.EventType.TOUCH_END)
+            this.close(true);
+        return Clutter.EVENT_STOP;
+    }
+
+    open(animate) {
+        super.open(animate);
+        global.stage.connectObject('captured-event', this._onCapturedEvent.bind(this), this);
+    }
+
+    close(animate) {
+        super.close(animate);
+        global.stage.disconnectObject(this);
+    }
+
+    destroy() {
+        global.stage.disconnectObject(this);
+        this.sourceActor.disconnectObject(this);
+        super.destroy();
+    }
+}
+
 export default class OskTabletExtension extends Extension {
     enable() {
         this._history = [];
@@ -137,11 +206,34 @@ export default class OskTabletExtension extends Extension {
         this._keyOriginal = null;
         this._controllerClass = null;
         this._controllerCommit = null;
+        this._popup = null;
         this._original = {
             setActiveLevel: Keyboard.prototype._setActiveLevel,
             relayout: Keyboard.prototype._relayout,
+            onKeyFocusChanged: Keyboard.prototype._onKeyFocusChanged,
+            onKeyboardStateChanged: Keyboard.prototype._onKeyboardStateChanged,
+            close: Keyboard.prototype.close,
         };
         const self = this;
+        Keyboard.prototype._onKeyFocusChanged = function (...args) {
+            const focus = global.stage.key_focus;
+            if (focus && (Main.layoutManager.keyboardBox.contains(focus) ||
+                          self._popup?.actor.contains(focus))) {
+                log(`key focus inside the keyboard (${describe(focus)}); keeping it open`);
+                return undefined;
+            }
+            log(`key focus changed to ${describe(focus)}`);
+            return self._original.onKeyFocusChanged.apply(this, args);
+        };
+        Keyboard.prototype._onKeyboardStateChanged = function (controller, state, ...rest) {
+            log(`input panel state from the application: ${state}`);
+            return self._original.onKeyboardStateChanged.call(this, controller, state, ...rest);
+        };
+        Keyboard.prototype.close = function (...args) {
+            const caller = new Error().stack.split('\n').slice(1, 4).map(l => l.trim()).join(' <- ');
+            log(`close(${args.join(', ')}) from ${caller}`);
+            return self._original.close.apply(this, args);
+        };
         Keyboard.prototype._setActiveLevel = function (...args) {
             const kept = this._modifiers ? [...this._modifiers] : [];
             const sameLayout = this._currentPage != null && this._layers != null &&
@@ -162,11 +254,13 @@ export default class OskTabletExtension extends Extension {
 
         this._fcitxWatch = Gio.bus_watch_name(Gio.BusType.SESSION, FCITX5_NAME,
             Gio.BusNameWatcherFlags.NONE,
-            () => {
+            (connection, name, owner) => {
                 this._rawKeys = true;
+                log(`${name} appeared (${owner}); letters go out as key presses`);
             },
-            () => {
+            (connection, name) => {
                 this._rawKeys = false;
+                log(`${name} not on the session bus; stock commit`);
             });
 
         global.display.get_selection().connectObject('owner-changed',
@@ -175,19 +269,18 @@ export default class OskTabletExtension extends Extension {
                     this._recordClipboard();
             }, this);
 
-        const keyboard = Main.keyboard._keyboard;
-        if (keyboard) {
-            this._attach(keyboard);
-            this._fill(keyboard);
-            this._patchKeys(keyboard);
-            this._patchController(keyboard);
-        }
+        rebuildKeyboard();
     }
 
     disable() {
         Keyboard.prototype._setActiveLevel = this._original.setActiveLevel;
         Keyboard.prototype._relayout = this._original.relayout;
+        Keyboard.prototype._onKeyFocusChanged = this._original.onKeyFocusChanged;
+        Keyboard.prototype._onKeyboardStateChanged = this._original.onKeyboardStateChanged;
+        Keyboard.prototype.close = this._original.close;
         this._original = null;
+        this._popup?.destroy();
+        this._popup = null;
         if (this._keyClass) {
             Object.assign(this._keyClass.prototype, this._keyOriginal);
             this._keyClass = null;
@@ -204,16 +297,7 @@ export default class OskTabletExtension extends Extension {
         global.display.get_selection().disconnectObject(this);
         this._history = null;
 
-        const keyboard = Main.keyboard._keyboard;
-        if (keyboard) {
-            keyboard._erhaiEditBar?.destroy();
-            delete keyboard._erhaiEditBar;
-            keyboard._suggestions?.disconnectObject(this);
-            if (keyboard._suggestions)
-                keyboard._suggestions.visible = true;
-            if (keyboard._currentPage)
-                keyboard._aspectContainer.setRatio(...keyboard._currentPage.getRatio());
-        }
+        rebuildKeyboard();
     }
 
     _fill(keyboard) {
@@ -237,6 +321,8 @@ export default class OskTabletExtension extends Extension {
         proto.commit = function (str, modifiers) {
             if (self._rawKeys) {
                 const keyvals = this._getKeyvalsFromString(str);
+                log(`commit of ${[...str].length} character(s): ${keyvals.length > 0
+                    ? 'sent as key presses' : 'no keyval, stock commit'}`);
                 if (keyvals.length > 0) {
                     if (modifiers)
                         this._forwardModifiers(modifiers, Clutter.EventType.KEY_PRESS);
@@ -249,6 +335,7 @@ export default class OskTabletExtension extends Extension {
                     return Promise.resolve();
                 }
             }
+            log(`commit of ${[...str].length} character(s): stock commit (Fcitx5 not seen)`);
             return original.call(this, str, modifiers);
         };
     }
@@ -310,18 +397,16 @@ export default class OskTabletExtension extends Extension {
         }
 
         const bar = new St.BoxLayout({style_class: 'erhai-osk-edit-bar', x_expand: true});
-        const keys = new St.BoxLayout({x_expand: true});
-        const history = new St.BoxLayout({x_expand: true, visible: false});
         for (const spec of EDIT_KEYS) {
-            keys.add_child(makeKey(spec.label, () => {
+            const key = makeKey(spec.label, () => {
+                log(`edit key ${spec.label}`);
                 if (spec.history)
-                    this._openHistory(keys, history);
+                    this._showHistory(key);
                 else
                     this._activate(spec);
-            }));
+            });
+            bar.add_child(key);
         }
-        bar.add_child(keys);
-        bar.add_child(history);
         keyboard.insert_child_below(bar, keyboard._aspectContainer);
         keyboard._erhaiEditBar = bar;
     }
@@ -359,39 +444,37 @@ export default class OskTabletExtension extends Extension {
         });
     }
 
-    // The history replaces the editing keys inside the same row.
-    _openHistory(keys, history) {
-        const close = () => {
-            history.destroy_all_children();
-            history.hide();
-            keys.show();
-        };
-        history.destroy_all_children();
-        history.add_child(makeKey('Back', close));
+    _showHistory(button) {
+        this._popup?.destroy();
+        this._popup = new HistoryPopup(button);
+        if (this._history.length === 0) {
+            const item = this._popup.addAction('No copied text yet', () => {});
+            item.can_focus = false;
+            item.setSensitive(false);
+        }
         for (const text of this._history) {
             const oneLine = text.replace(/\s+/g, ' ').trim();
             const label = oneLine.length > LABEL_CHARS
                 ? `${oneLine.slice(0, LABEL_CHARS)}…` : oneLine;
-            history.add_child(makeKey(label || '(blank)', () => {
+            const item = this._popup.addAction(label || '(blank)', () => {
                 // set_text() makes the shell the clipboard owner before it
                 // returns, so the paste request that follows reads this text.
                 St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, text);
                 this._paste();
-                close();
-            }));
+            });
+            item.can_focus = false;
         }
         if (this._history.length > 0) {
-            history.add_child(makeKey('Clear', () => {
+            this._popup.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+            const clear = this._popup.addAction('Clear history and clipboard', () => {
                 this._history = [];
                 // Replace the current clipboard content too; the owner change
                 // this causes records nothing because the text is empty.
                 St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, '');
-                close();
-            }));
-        } else {
-            history.add_child(makeKey('No copied text yet', () => {}));
+            });
+            clear.can_focus = false;
         }
-        keys.hide();
-        history.show();
+        Main.layoutManager.addTopChrome(this._popup.actor);
+        this._popup.open(true);
     }
 }
