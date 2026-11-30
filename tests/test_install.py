@@ -118,6 +118,30 @@ class InstallBoundaries(unittest.TestCase):
         self.installer.run.assert_not_called()
 
 
+class FirmwareWithAbl(unittest.TestCase):
+    """A replaced ABL is accepted only as a listed fingerprint and abl_a pair."""
+
+    def setUp(self):
+        supported = json.loads((install.REPO / 'packaging/installation.json').read_text())
+        self.entry = supported['tested_firmware_with_abl'][0]
+
+    def test_listed_pair_is_accepted(self):
+        install.check_firmware({'firmware': self.entry['fingerprint'], 'abl_sha256': self.entry['abl_sha256']})
+
+    def test_other_abl_is_refused(self):
+        for abl in ('0' * 64, None):
+            with self.assertRaisesRegex(RuntimeError, 'outside the tested'):
+                install.check_firmware({'firmware': self.entry['fingerprint'], 'abl_sha256': abl})
+
+    def test_abl_does_not_widen_stock_fingerprints(self):
+        with self.assertRaisesRegex(RuntimeError, 'outside the tested'):
+            install.check_firmware({'firmware': 'OnePlus/OPD2413/other', 'abl_sha256': self.entry['abl_sha256']})
+
+    def test_stock_fingerprint_needs_no_abl(self):
+        stock = json.loads((install.REPO / 'packaging/installation.json').read_text())['tested_firmware_fingerprints'][0]
+        install.check_firmware({'firmware': stock})
+
+
 class InspectionIgnoresCharge(unittest.TestCase):
     """Installing writes only the Linux partitions and slot A; the charge level never gates it."""
 

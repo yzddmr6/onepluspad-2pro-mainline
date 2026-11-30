@@ -4,5 +4,12 @@
     "OnePlus/OPD2413/OP615EL1:16/AP3A.240617.008/V.54cdc84-304c441-307540c:user/release-keys",
     "OnePlus/OPD2413/OP615EL1:16/AP3A.240617.008/V.55b3cb5-2fe3128-2fe3127:user/release-keys"
   ],
-  "layout": "Existing linux_rootfs and linux_data partitions, active slot A"
+  "layout": "Existing linux_rootfs and linux_data partitions, active slot A",
+  "tested_firmware_with_abl": [
+    {
+      "fingerprint": "OnePlus/OPD2413/OP615EL1:17/AP3A.240617.008/V.2381dc3_350911_34b493:user/release-keys",
+      "abl_sha256": "9316d95ae37c3a2d5c91c966bddf298e3006aa2d698b42b1b03700c00b56fd9f",
+      "note": "ColorOS 17.0.0.103 (OPD2413_11.F.33_2330_202611050127) with abl_a replaced by the ABL of C.34 (16.0.9.400, OPD2413_11.C.34_1340_202607031844); the 17 ABL does not enter bootloader fastboot"
+    }
+  ]
 }

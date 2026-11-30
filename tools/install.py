@@ -33,9 +33,19 @@ SOCINFO = ('hw_platform', 'platform_subtype', 'platform_subtype_id',
 
 
 def check_firmware(plan):
+    """Accept a tested stock firmware, or a tested firmware with a replaced ABL.
+
+    A combination entry names both the Android fingerprint and the sha256 of
+    the whole abl_a partition. version-bootloader is empty on this ABL, so the
+    partition contents are the only identity of the bootloader in use.
+    """
     supported = json.loads((REPO / 'packaging/installation.json').read_text())
-    if plan['firmware'] not in supported['tested_firmware_fingerprints']:
-        raise RuntimeError('Firmware is outside the tested installation combination')
+    if plan['firmware'] in supported['tested_firmware_fingerprints']:
+        return
+    for entry in supported.get('tested_firmware_with_abl', ()):
+        if plan['firmware'] == entry['fingerprint'] and plan.get('abl_sha256') == entry['abl_sha256']:
+            return
+    raise RuntimeError('Firmware is outside the tested installation combination')
 
 
 def layout_identity(partitions):
@@ -115,6 +125,7 @@ class Installer:
         text = self.android('''
 echo SLOT=$(getprop ro.boot.slot_suffix)
 echo FIRMWARE=$(getprop ro.build.fingerprint)
+echo ABL=$(sha256sum /dev/block/by-name/abl_a | cut -d' ' -f1)
 for name in @PARTITIONS@; do
     dev=$(readlink -f /dev/block/by-name/$name)
     test -b "$dev"
@@ -135,8 +146,10 @@ test -d /mnt/vendor/persist/sensors/registry/registry
         for name, minimum in ((('linux_rootfs', 16 << 30), ('linux_data', 8 << 30)) if require_linux else ()):
             if parts[name]['bytes'] < minimum:
                 raise RuntimeError(f'{name} is too small')
+        abl = re.search(r'^ABL=([0-9a-f]{64})$', text, re.M)
         return {'serial': self.args.serial, 'slot': slot[1], 'partitions': parts,
-                'firmware': re.search(r'^FIRMWARE=(.*)$', text, re.M)[1]}
+                'firmware': re.search(r'^FIRMWARE=(.*)$', text, re.M)[1],
+                'abl_sha256': abl[1] if abl else None}
 
     def check_device(self):
         plan = self.inspect(require_linux=False)
@@ -289,6 +302,7 @@ test -d /mnt/vendor/persist/sensors/registry/registry
         current = self.inspect()
         if (saved['serial'] != current['serial'] or saved['slot'] != current['slot']
                 or saved['firmware'] != current['firmware']
+                or saved.get('abl_sha256') != current.get('abl_sha256')
                 or layout_identity(saved['partitions']) != layout_identity(current['partitions'])):
             raise RuntimeError('Device layout or firmware changed since backup')
         check_firmware(current)
