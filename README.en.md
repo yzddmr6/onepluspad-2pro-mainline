@@ -46,12 +46,12 @@ primarily in Chinese.
 
 ## ⚠️ Read Before Installing
 
-- **Device scope:** OnePlus Pad 2 Pro, **OPD2413 / erhai / SM8750P**. **12 GB / 16 GB RAM and 512 GB storage** models are supported.
+- **Device scope:** OnePlus Pad 2 Pro, **OPD2413 / erhai / SM8750P**. **12 GB / 16 GB RAM and 512 GB storage** models are supported; 256 GB storage models install with the Linux-only layout.
   ColorOS C.34 and C.35 are supported, and installation needs active slot A.
   The installation procedure does not cover OnePlus Pad 3, other storage capacities or partition layouts.
 - **Installation scope:** first-time partition preparation, Linux installation
   and reinstallation are provided for the 512 GB model, as a dual boot or Linux
-  only (see [Dual boot or Linux only](#dual-boot-or-linux-only)). First-time partitioning
+  only (256 GB model: Linux only) (see [Dual boot or Linux only](#dual-boot-or-linux-only)). First-time partitioning
   erases Android data. See the [installation and recovery guide](docs/FLASHING.en.md)
   for firmware and layout requirements.
 - **Power:** Compatible SUPERVOOC, UFCS and PPS chargers support fast charging from 0 °C to below 51 °C, including when connected at a high state of charge. Power follows cell temperature and voltage, tapering near full charge. Compatible PD and QC chargers support 9 V charging.
@@ -96,6 +96,7 @@ Choose a layout when preparing the partitions for the first time:
 |---|---|---|---|
 | Dual boot (default) | 200 GiB | 60 GiB | the rest, about 200 GiB |
 | Linux only | 16 GiB | 60 GiB | the rest, about 384 GiB |
+| 256 GB: Linux only | 16 GiB | 60 GiB | the rest, about 145 GiB |
 
 - The two layouts differ by one option of the partition tool, `--android-gib 16`; every other installation step is the same, see [Preparing Linux partitions for the first time](docs/FLASHING.en.md#preparing-linux-partitions-for-the-first-time).
 - With Linux only, Android cannot be reduced to zero: the installation writes the Ubuntu boot images from Android through KernelSU. The remaining 16 GiB Android boots normally, and you can switch back to it in an emergency as described below.

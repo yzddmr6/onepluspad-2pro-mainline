@@ -9,7 +9,8 @@ first-time preparation and reinstallation are stated separately below.
 ## Device scope
 
 Testing uses a bootloader-unlocked OnePlus Pad 2 Pro (OPD2413 / erhai), with
-16 GB RAM and 512 GB storage. Its existing installation has a separate Linux root
+16 GB RAM and 512 GB storage; the 256 GB Linux-only layout was verified on a
+separate 12 GB / 256 GB unit. Its existing installation has a separate Linux root
 partition and rotates Android/Ubuntu `boot`, `init_boot` and `vendor_boot` images
 through the active slot. The installer accepts ColorOS C.34 and C.35; other storage capacities, layouts, slot B and Pad 3 are untested.
 
@@ -78,21 +79,24 @@ tablet and boots `ubuntu-pad2pro-VERSION-setup-boot.img` instead of
 
 ## Preparing Linux partitions for the first time
 
-This step is for a **512 GB OPD2413 with its stock partition layout**, an unlocked
+This step is for a **512 GB or 256 GB OPD2413 with its stock partition layout**, an unlocked
 bootloader, working KernelSU root and USB debugging. **Slot A must be active**,
 and firmware must match [the tested combination](../packaging/installation.json).
 The `check-device` command below checks these before entering the RAM desktop. **First-time partition preparation erases Android apps,
 accounts and files. Back up personal data to the host first.** Skip this section
 if `linux_rootfs` and `linux_data` already exist.
 
-Partition creation and Android data erasure have been tested on the device
-specified above. Two layouts are available; they differ only in the Android size:
+Partition creation and Android data erasure have been tested on both storage
+sizes specified above. Two layouts are available; they differ only in the Android size:
 
 | Layout | Android (`userdata`) | Linux root (`linux_rootfs`) | Linux data (`linux_data`, `/home`) |
 |---|---|---|---|
 | Dual boot (default) | 200 GiB | 60 GiB | the rest, about 200 GiB |
 | Linux only | 16 GiB | 60 GiB | the rest, about 384 GiB |
+| 256 GB: Linux only | 16 GiB | 60 GiB | the rest, about 145 GiB |
 
+The first two rows are for the 512 GB model. On the 256 GB model `userdata` is about 221 GiB, too small for the 200 GiB
+dual-boot default, which the tool refuses; use the Linux-only layout.
 For Linux only, add `--android-gib 16` to both `prepare-dualboot.py` commands below. Showing the
 plan and applying it must use the same value, or the tool refuses to apply. Android keeps at least
 16 GiB and cannot be reduced to zero: the installation later writes the Ubuntu boot images from

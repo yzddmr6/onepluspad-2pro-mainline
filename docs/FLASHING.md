@@ -7,7 +7,7 @@
 
 ## 适用范围
 
-已测设备为 OnePlus Pad 2 Pro（OPD2413 / erhai），16 GB + 512 GB，Bootloader 已解锁。
+已测设备为 OnePlus Pad 2 Pro（OPD2413 / erhai），16 GB + 512 GB，Bootloader 已解锁；256 GB 的只用 Linux 布局另在一台 12 GB + 256 GB 机器上验证。
 既有安装使用独立 Linux 根分区，在活动槽轮换 Android 与 Ubuntu 的
 `boot`、`init_boot`、`vendor_boot` 三件套。安装器接受 ColorOS C.34 与 C.35；其他存储容量、分区布局、B 槽和 Pad 3 未验证。
 
@@ -65,19 +65,21 @@ sha256sum --check --ignore-missing SHA256SUMS
 
 ## 首次准备 Linux 分区
 
-本节只适用于 **512 GB OPD2413 的原厂分区布局**，Bootloader 已解锁，Android 中已有
+本节只适用于 **512 GB 或 256 GB OPD2413 的原厂分区布局**，Bootloader 已解锁，Android 中已有
 KernelSU root 和 USB 调试权限。活动槽必须为 **A**，原厂固件须在
 [已验证组合](../packaging/installation.json)中；下方 `check-device` 会在进入 RAM 桌面前检查。**首次分区会清除 Android 的应用、账户和文件，请先将个人数据备份到电脑。**
 已有 `linux_rootfs` / `linux_data` 的设备跳过本节，直接使用后面的重装步骤。
 
-该分区工具已在上述机型上完成分区创建和 Android 数据清除验证。
+该分区工具已在上述两种容量上完成分区创建和 Android 数据清除验证。
 可以选两种布局，只差 Android 的大小：
 
 | 布局 | Android（`userdata`） | Linux 根（`linux_rootfs`） | Linux 数据（`linux_data`，`/home`） |
 |---|---|---|---|
 | 双系统（默认） | 200 GiB | 60 GiB | 其余，约 200 GiB |
 | 只用 Linux | 16 GiB | 60 GiB | 其余，约 384 GiB |
+| 256 GB：只用 Linux | 16 GiB | 60 GiB | 其余，约 145 GiB |
 
+前两行是 512 GB 机型。256 GB 机型的 `userdata` 约 221 GiB，放不下 200 GiB 的双系统默认值，工具会拒绝；请用只用 Linux 的布局。
 只用 Linux 时，下面两条 `prepare-dualboot.py` 命令都加上 `--android-gib 16`。查看方案和应用时用的值必须相同，否则工具拒绝应用。
 Android 最少保留 16 GiB，不能减到 0：后面的安装要在 Android 里通过 KernelSU 写入 Ubuntu 启动镜像，以后也能切回这个最小的 Android 救急。
 分区工具不改变活动槽、原厂启动镜像或其他 UFS 分区。
