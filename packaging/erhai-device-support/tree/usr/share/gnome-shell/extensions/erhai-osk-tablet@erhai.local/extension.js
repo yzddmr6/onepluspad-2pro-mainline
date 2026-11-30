@@ -64,18 +64,16 @@ const HISTORY_SIZE = 10;
 const LABEL_CHARS = 40;
 const FCITX5_NAME = 'org.fcitx.Fcitx5';
 
-// Window classes / application IDs whose copy and paste are Ctrl+Shift+C/V.
-const TERMINALS = new Set([
-    'org.gnome.terminal', 'gnome-terminal-server', 'org.gnome.ptyxis', 'ptyxis',
-    'org.gnome.console', 'kgx', 'kitty', 'alacritty', 'foot', 'footclient',
-    'com.mitchellh.ghostty', 'org.wezfurlong.wezterm', 'xterm', 'konsole',
-    'org.kde.konsole', 'tilix', 'com.gexperts.tilix', 'terminator',
-]);
+// Window classes / application IDs whose select all, copy and paste are
+// Ctrl+Shift+A/C/V. Matched as substrings, case-insensitively, so that
+// "org.gnome.Ptyxis", "Gnome-terminal" or "org.gnome.Console" all match.
+const TERMINAL_PATTERN =
+    /term|ptyxis|console|kgx|kitty|alacritty|foot|ghostty|wezterm|konsole|tilix|blackbox/i;
 
 const EDIT_KEYS = [
     {label: 'Esc', keyval: Clutter.KEY_Escape},
     {label: 'Tab', keyval: Clutter.KEY_Tab},
-    {label: 'Select all', ctrl: Clutter.KEY_a},
+    {label: 'Select all', ctrl: Clutter.KEY_a, terminal: Clutter.KEY_A},
     {label: 'Cut', ctrl: Clutter.KEY_x, terminal: Clutter.KEY_C},
     {label: 'Copy', ctrl: Clutter.KEY_c, terminal: Clutter.KEY_C},
     {label: 'Paste', ctrl: Clutter.KEY_v, terminal: Clutter.KEY_V},
@@ -86,12 +84,16 @@ function controller() {
     return Main.keyboard._keyboard?._keyboardController ?? null;
 }
 
+function windowNames(window) {
+    return [window.get_wm_class(), window.get_wm_class_instance(), window.get_sandboxed_app_id()]
+        .filter(name => name);
+}
+
 function focusIsTerminal() {
     const window = global.display.focus_window;
     if (!window)
         return false;
-    return [window.get_wm_class(), window.get_wm_class_instance(), window.get_sandboxed_app_id()]
-        .some(name => name && TERMINALS.has(name.toLowerCase()));
+    return windowNames(window).some(name => TERMINAL_PATTERN.test(name));
 }
 
 function sendCombo(device, modifiers, keyval) {
@@ -399,7 +401,9 @@ export default class OskTabletExtension extends Extension {
         const bar = new St.BoxLayout({style_class: 'erhai-osk-edit-bar', x_expand: true});
         for (const spec of EDIT_KEYS) {
             const key = makeKey(spec.label, () => {
-                log(`edit key ${spec.label}`);
+                const window = global.display.focus_window;
+                log(`edit key ${spec.label}; focus window ${window ? windowNames(window).join(' / ') : 'none'}` +
+                    `; terminal ${focusIsTerminal()}`);
                 if (spec.history)
                     this._showHistory(key);
                 else
