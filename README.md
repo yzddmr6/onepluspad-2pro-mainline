@@ -47,7 +47,7 @@
 ## ⚠️ 安装前请阅读
 
 - **适用设备**：一加平板 2 Pro，**OPD2413 / erhai / SM8750P**。支持 **12 GB / 16 GB 内存、512 GB 存储**机型，
-  固件支持 ColorOS C.34 与 C.35，安装要求活动槽为 A。安装流程不适用于 OnePlus Pad 3、
+  固件支持 ColorOS C.34 与 C.35，以及 `abl_a` 换成 C.34 ABL 的 ColorOS 17.0.0.103（见[安装与恢复说明](docs/FLASHING.md#coloros-17)），安装要求活动槽为 A。安装流程不适用于 OnePlus Pad 3、
   其他存储容量或分区布局。
 - **安装范围**：提供 512 GB 机型的首次分区、Linux 安装及既有布局重装流程，可以选双系统或只用 Linux（见[双系统或只用 Linux](#双系统或只用-linux)）。
   首次分区会清除 Android 数据；固件与布局要求见[安装与恢复说明](docs/FLASHING.md)。

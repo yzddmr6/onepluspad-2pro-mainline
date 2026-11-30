@@ -13,6 +13,19 @@ Testing uses a bootloader-unlocked OnePlus Pad 2 Pro (OPD2413 / erhai), with
 partition and rotates Android/Ubuntu `boot`, `init_boot` and `vendor_boot` images
 through the active slot. The installer accepts ColorOS C.34 and C.35; other storage capacities, layouts, slot B and Pad 3 are untested.
 
+<a id="coloros-17"></a>
+### ColorOS 17
+
+The ColorOS 17 ABL no longer stays in bootloader Fastboot: after `adb reboot bootloader` the Fastboot
+screen flashes and Android starts, leaving only FastbootD, so neither `fastboot boot` nor Fastboot
+recovery is available. The installer additionally accepts one combination: ColorOS 17.0.0.103
+(`OPD2413_11.F.33_2330_202611050127`) with `abl_a` holding the ABL of C.34 (16.0.9.400), checked as the
+fingerprint together with the SHA-256 of the whole `abl_a` partition in the
+[tested combinations](../packaging/installation.json). This project neither ships nor flashes an ABL;
+before replacing it, confirm that its anti-rollback (ARB) index is not lower than the current firmware's
+and keep a full backup from which the original `abl_a` can be written back. Other ColorOS 17 builds or
+other ABLs are refused. Do not install system updates afterwards: an OTA writes the ColorOS 17 ABL back.
+
 ## RAM testing
 
 A temporary RAM boot does not replace boot partitions. A temporary kernel using

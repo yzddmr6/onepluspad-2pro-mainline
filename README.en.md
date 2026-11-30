@@ -47,7 +47,7 @@ primarily in Chinese.
 ## ⚠️ Read Before Installing
 
 - **Device scope:** OnePlus Pad 2 Pro, **OPD2413 / erhai / SM8750P**. **12 GB / 16 GB RAM and 512 GB storage** models are supported.
-  ColorOS C.34 and C.35 are supported, and installation needs active slot A.
+  ColorOS C.34 and C.35 are supported, as is ColorOS 17.0.0.103 with `abl_a` replaced by the C.34 ABL (see the [installation guide](docs/FLASHING.en.md#coloros-17)); installation needs active slot A.
   The installation procedure does not cover OnePlus Pad 3, other storage capacities or partition layouts.
 - **Installation scope:** first-time partition preparation, Linux installation
   and reinstallation are provided for the 512 GB model, as a dual boot or Linux

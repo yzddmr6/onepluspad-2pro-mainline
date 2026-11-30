@@ -11,6 +11,16 @@
 既有安装使用独立 Linux 根分区，在活动槽轮换 Android 与 Ubuntu 的
 `boot`、`init_boot`、`vendor_boot` 三件套。安装器接受 ColorOS C.34 与 C.35；其他存储容量、分区布局、B 槽和 Pad 3 未验证。
 
+<a id="coloros-17"></a>
+### ColorOS 17
+
+ColorOS 17 的 ABL 不再停留在 Bootloader Fastboot：`adb reboot bootloader` 后 Fastboot 画面一闪即进入 Android，
+只剩 FastbootD，无法 `fastboot boot` 临时启动，也无法用 Fastboot 恢复。安装器另外接受一个组合：
+ColorOS 17.0.0.103（`OPD2413_11.F.33_2330_202611050127`）且 `abl_a` 为 C.34（16.0.9.400）的 ABL，
+以[已验证组合](../packaging/installation.json)中的指纹与整个 `abl_a` 分区的 SHA-256 一起核对。
+本项目不提供也不刷写 ABL；换 ABL 前请确认防回滚（ARB）编号不低于当前固件，并保留可写回原 `abl_a` 的完整备份。
+其他 ColorOS 17 版本或其他 ABL 不会被接受。之后不要再安装系统更新：OTA 会写回 ColorOS 17 的 ABL。
+
 ## RAM 试用
 
 RAM 临时启动不替换启动分区，但使用已安装根系统的临时内核仍可能写入文件和日志。
