@@ -1,7 +1,7 @@
 {
   "uuid": "erhai-osk-tablet@erhai.local",
   "name": "Tablet on-screen keyboard",
-  "description": "Stretches the GNOME Shell 50 on-screen keyboard across the whole width of a tablet screen and adds an editing row: Esc, Tab, arrow keys, select all, cut, copy, paste and a history of recent clipboard text kept in memory only.",
+  "description": "Stretches the GNOME Shell 50 on-screen keyboard across the whole width of a tablet screen, lets held keys repeat, keeps Ctrl latched over Shift, sends real key presses to Fcitx5 and adds an editing row: Esc, Tab, select all, cut, copy, paste and a clearable clipboard history kept in memory only.",
   "shell-version": ["50"],
   "session-modes": ["user"]
 }
