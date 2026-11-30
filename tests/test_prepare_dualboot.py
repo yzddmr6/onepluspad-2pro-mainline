@@ -52,5 +52,33 @@ class Layouts(unittest.TestCase):
             prepare.layout_commands('/dev/sda', INFO, LAST, 405)
 
 
+# Stock 256 GB geometry read with sgdisk from an OPD2413: same userdata start,
+# last usable sector 61716474 of a 252790702080-byte LUN.
+LAST_256 = 61716474
+INFO_256 = INFO.replace(f'Last sector: {LAST} (at 483.8 GiB)', f'Last sector: {LAST_256} (at 235.4 GiB)')
+
+
+class Storage256(unittest.TestCase):
+    def test_disk_sizes_select_the_storage_model(self):
+        self.assertEqual(prepare.storage_model(252790702080), '256 GB')
+        self.assertEqual(prepare.storage_model(LAST * prepare.SECTOR), '512 GB')
+        for size in (128 * prepare.GIB, 300 * prepare.GIB, 1024 * prepare.GIB):
+            with self.assertRaisesRegex(RuntimeError, '256 GB and 512 GB'):
+                prepare.storage_model(size)
+
+    def test_linux_only_layout(self):
+        parts = ranges(prepare.layout_commands('/dev/sda', INFO_256, LAST_256, 16))
+        self.assertEqual(parts[15], (START, START + 16 * prepare.GIB // prepare.SECTOR - 1))
+        self.assertEqual(parts[16][0] % (8 * 1024 ** 2 // prepare.SECTOR), 0)
+        self.assertEqual(parts[16][1] - parts[16][0] + 1, 60 * prepare.GIB // prepare.SECTOR)
+        self.assertEqual(parts[17], (parts[16][1] + 1, LAST_256))
+        home = (parts[17][1] - parts[17][0] + 1) * prepare.SECTOR / prepare.GIB
+        self.assertAlmostEqual(home, 145.6, delta=0.1)
+
+    def test_512_gb_default_does_not_fit(self):
+        with self.assertRaisesRegex(RuntimeError, 'less than 8 GiB'):
+            prepare.layout_commands('/dev/sda', INFO_256, LAST_256)
+
+
 if __name__ == '__main__':
     unittest.main()

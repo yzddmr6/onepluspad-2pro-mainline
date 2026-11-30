@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""Prepare the supported OPD2413 512 GB layout from a temporary Linux desktop.
+"""Prepare the supported OPD2413 256 GB or 512 GB layout from a temporary Linux desktop.
 
 Print the plan and save a GPT backup by default. Applying the plan destroys
 Android userdata; the caller must explicitly request --erase-android.
---android-gib sets the Android size: 200 GiB keeps a full dual boot, 16 GiB
-(the minimum) gives the rest to Linux while Android stays bootable for the
-installer and for recovery.
+--android-gib sets the Android size: 200 GiB keeps a full dual boot on the
+512 GB model, 16 GiB (the minimum) gives the rest to Linux while Android stays
+bootable for the installer and for recovery. Both storage models share the
+stock userdata start; only its end differs.
 Partition editing uses the distribution's sgdisk, not a private GPT writer.
 """
 import argparse
@@ -24,6 +25,16 @@ ANDROID_GIB = 200
 MIN_ANDROID_GIB = 16
 ROOT_GIB = 60
 MIN_HOME_GIB = 8
+# Whole-disk byte ranges of the UFS LUN holding userdata, per storage model.
+# 256 GB: 252790702080 bytes read on an OPD2413 (235.4 GiB).
+DISK_MODELS = {'256 GB': (230 * GIB, 240 * GIB), '512 GB': (450 * GIB, 512 * GIB)}
+
+
+def storage_model(size):
+    for name, (low, high) in DISK_MODELS.items():
+        if low <= size <= high:
+            return name
+    raise RuntimeError('Only the 256 GB and 512 GB model layouts are supported')
 
 
 def run(*args):
@@ -76,8 +87,7 @@ def inspect(android_gib):
         raise RuntimeError('Only active slot A is supported; do not change slots during preparation')
     if int(run('blockdev', '--getss', DISK)) != SECTOR:
         raise RuntimeError('Expected 4096-byte disk sectors')
-    if not 450 * GIB <= int(run('blockdev', '--getsize64', DISK)) <= 512 * GIB:
-        raise RuntimeError('Only the 512 GB model layout is supported')
+    storage_model(int(run('blockdev', '--getsize64', DISK)))
     table = run('sgdisk', '--print', DISK)
     entries = re.findall(r'^\s*(\d+)\s+(\d+)\s+(\d+)\s+.*?\s+([0-9A-F]{4})\s+(\S+)\s*$', table, re.M)
     names = {int(n): name for n, _, _, _, name in entries}
