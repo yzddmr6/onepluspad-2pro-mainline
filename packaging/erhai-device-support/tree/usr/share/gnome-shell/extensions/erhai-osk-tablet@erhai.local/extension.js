@@ -47,6 +47,14 @@
 // entries), can be cleared together with the clipboard, and is dropped when
 // the extension is disabled; the extension does not run on the lock screen.
 //
+// Grabs: a GrabHelper modal grab (app folder dialog, panel menus) adds a
+// click gesture that calls ungrab({isUser: true}) for any tap outside the
+// grabbed actor (js/ui/grabHelper.js 154-161), although the same grab
+// already forwards the event to the on-screen keyboard (178). Tapping a key
+// while renaming an app folder therefore closes the folder dialog
+// (appDisplay.js 2872). A user ungrab caused by a press or tap inside the
+// visible keyboard is ignored.
+//
 // Diagnostics: until the device behaviour is understood, every way the
 // keyboard closes and every editing key with the focused window are logged
 // to the journal with the prefix "erhai-osk". Typed text is never logged.
@@ -58,6 +66,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {Keyboard} from 'resource:///org/gnome/shell/ui/keyboard.js';
+import {GrabHelper} from 'resource:///org/gnome/shell/ui/grabHelper.js';
 
 // Larger than any real width:height, so AspectContainer never narrows the box.
 const FILL_RATIO = 1e6;
@@ -152,6 +161,24 @@ function rebuildKeyboard() {
     manager._syncEnabled();
 }
 
+// Whether the event being processed is a pointer or touch event inside the
+// shown keyboard. Coordinates are used rather than the event actor, which
+// Clutter clears at the end of a touch sequence.
+function currentEventOnKeyboard() {
+    const event = Clutter.get_current_event();
+    if (!event || !Main.keyboard.visible)
+        return false;
+    const type = event.type();
+    if (![Clutter.EventType.BUTTON_PRESS, Clutter.EventType.BUTTON_RELEASE,
+        Clutter.EventType.TOUCH_BEGIN, Clutter.EventType.TOUCH_END].includes(type))
+        return false;
+    const [x, y] = event.get_coords();
+    const box = Main.layoutManager.keyboardBox;
+    const [bx, by] = box.get_transformed_position();
+    const [bw, bh] = box.get_transformed_size();
+    return x >= bx && x < bx + bw && y >= by && y < by + bh;
+}
+
 function log(message) {
     console.log(`erhai-osk: ${message}`);
 }
@@ -214,6 +241,7 @@ export default class OskTabletExtension extends Extension {
             onKeyFocusChanged: Keyboard.prototype._onKeyFocusChanged,
             onKeyboardStateChanged: Keyboard.prototype._onKeyboardStateChanged,
             close: Keyboard.prototype.close,
+            ungrab: GrabHelper.prototype.ungrab,
         };
         const self = this;
         Keyboard.prototype._onKeyFocusChanged = function (...args) {
@@ -229,6 +257,13 @@ export default class OskTabletExtension extends Extension {
         Keyboard.prototype._onKeyboardStateChanged = function (controller, state, ...rest) {
             log(`input panel state from the application: ${state}`);
             return self._original.onKeyboardStateChanged.call(this, controller, state, ...rest);
+        };
+        GrabHelper.prototype.ungrab = function (params, ...rest) {
+            if (params?.isUser && currentEventOnKeyboard()) {
+                log('tap on the keyboard; keeping the grab (folder dialog or menu) open');
+                return undefined;
+            }
+            return self._original.ungrab.call(this, params, ...rest);
         };
         Keyboard.prototype.close = function (...args) {
             const caller = new Error().stack.split('\n').slice(1, 4).map(l => l.trim()).join(' <- ');
@@ -268,6 +303,7 @@ export default class OskTabletExtension extends Extension {
         Keyboard.prototype._onKeyFocusChanged = this._original.onKeyFocusChanged;
         Keyboard.prototype._onKeyboardStateChanged = this._original.onKeyboardStateChanged;
         Keyboard.prototype.close = this._original.close;
+        GrabHelper.prototype.ungrab = this._original.ungrab;
         this._original = null;
         this._popup?.destroy();
         this._popup = null;
