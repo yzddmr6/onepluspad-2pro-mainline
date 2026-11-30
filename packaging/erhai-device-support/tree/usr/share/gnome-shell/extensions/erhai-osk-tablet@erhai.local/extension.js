@@ -25,12 +25,15 @@
 // level change, so tapping Shift after a latched Ctrl drops the Ctrl. The
 // latched modifiers are kept across level changes within one layout.
 //
-// Fcitx5: with an input-method focus KeyboardController.commit() (2065)
-// hands the typed text straight to the application, so an input method that
-// lives in the application (Fcitx5 through its GTK/Qt module) never sees a
-// key. While org.fcitx.Fcitx5 owns its name on the session bus, characters
-// that map to keyvals are sent as key presses instead, as for a hardware
-// keyboard. The name is watched with Gio.bus_watch_name, not polled.
+// Hardware-keyboard input: with an input-method focus
+// KeyboardController.commit() (2065) hands the typed text straight to the
+// application or feeds it to IBus as virtual keys, so an input method inside
+// the application (Fcitx5 through its GTK/Qt module) never sees a key and the
+// input method's own candidate window does not appear. Characters that map
+// to keyvals are always sent as key presses through the keyboard's virtual
+// device, exactly as a hardware keyboard sends them, so whichever input
+// method the user runs handles them as it handles the physical keyboard.
+// Characters without a keyval (emoji) keep the stock commit.
 //
 // Editing row: Esc, Tab, select all, cut, copy, paste and a clipboard
 // history. Keys act on release and stop every press, release and touch
@@ -45,11 +48,9 @@
 // the extension is disabled; the extension does not run on the lock screen.
 //
 // Diagnostics: until the device behaviour is understood, every way the
-// keyboard closes, the Fcitx5 name state and the path each commit takes are
-// logged to the journal with the prefix "erhai-osk". Typed text is not
-// logged, only its length.
+// keyboard closes and every editing key with the focused window are logged
+// to the journal with the prefix "erhai-osk". Typed text is never logged.
 import Clutter from 'gi://Clutter';
-import Gio from 'gi://Gio';
 import Meta from 'gi://Meta';
 import St from 'gi://St';
 
@@ -62,7 +63,6 @@ import {Keyboard} from 'resource:///org/gnome/shell/ui/keyboard.js';
 const FILL_RATIO = 1e6;
 const HISTORY_SIZE = 10;
 const LABEL_CHARS = 40;
-const FCITX5_NAME = 'org.fcitx.Fcitx5';
 
 // Window classes / application IDs whose select all, copy and paste are
 // Ctrl+Shift+A/C/V. Matched as substrings, case-insensitively, so that
@@ -203,7 +203,6 @@ class HistoryPopup extends PopupMenu.PopupMenu {
 export default class OskTabletExtension extends Extension {
     enable() {
         this._history = [];
-        this._rawKeys = false;
         this._keyClass = null;
         this._keyOriginal = null;
         this._controllerClass = null;
@@ -254,17 +253,6 @@ export default class OskTabletExtension extends Extension {
             self._patchController(this);
         };
 
-        this._fcitxWatch = Gio.bus_watch_name(Gio.BusType.SESSION, FCITX5_NAME,
-            Gio.BusNameWatcherFlags.NONE,
-            (connection, name, owner) => {
-                this._rawKeys = true;
-                log(`${name} appeared (${owner}); letters go out as key presses`);
-            },
-            (connection, name) => {
-                this._rawKeys = false;
-                log(`${name} not on the session bus; stock commit`);
-            });
-
         global.display.get_selection().connectObject('owner-changed',
             (selection, type) => {
                 if (type === Meta.SelectionType.SELECTION_CLIPBOARD)
@@ -293,9 +281,6 @@ export default class OskTabletExtension extends Extension {
             this._controllerClass = null;
             this._controllerCommit = null;
         }
-        Gio.bus_unwatch_name(this._fcitxWatch);
-        this._fcitxWatch = 0;
-        this._rawKeys = false;
         global.display.get_selection().disconnectObject(this);
         this._history = null;
 
@@ -319,26 +304,19 @@ export default class OskTabletExtension extends Extension {
         this._controllerClass = instance.constructor;
         this._controllerCommit = proto.commit;
         const original = this._controllerCommit;
-        const self = this;
         proto.commit = function (str, modifiers) {
-            if (self._rawKeys) {
-                const keyvals = this._getKeyvalsFromString(str);
-                log(`commit of ${[...str].length} character(s): ${keyvals.length > 0
-                    ? 'sent as key presses' : 'no keyval, stock commit'}`);
-                if (keyvals.length > 0) {
-                    if (modifiers)
-                        this._forwardModifiers(modifiers, Clutter.EventType.KEY_PRESS);
-                    for (const keyval of keyvals) {
-                        this.keyvalPress(keyval);
-                        this.keyvalRelease(keyval);
-                    }
-                    if (modifiers)
-                        this._forwardModifiers(modifiers, Clutter.EventType.KEY_RELEASE);
-                    return Promise.resolve();
-                }
+            const keyvals = this._getKeyvalsFromString(str);
+            if (keyvals.length === 0)
+                return original.call(this, str, modifiers);
+            if (modifiers)
+                this._forwardModifiers(modifiers, Clutter.EventType.KEY_PRESS);
+            for (const keyval of keyvals) {
+                this.keyvalPress(keyval);
+                this.keyvalRelease(keyval);
             }
-            log(`commit of ${[...str].length} character(s): stock commit (Fcitx5 not seen)`);
-            return original.call(this, str, modifiers);
+            if (modifiers)
+                this._forwardModifiers(modifiers, Clutter.EventType.KEY_RELEASE);
+            return Promise.resolve();
         };
     }
 
