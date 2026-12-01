@@ -59,6 +59,15 @@
 // never clears it, so after a rebuild _setModifierEnabled() (1562) touches
 // destroyed buttons; the map is emptied before each rebuild.
 //
+// Caps Lock: the extended layouts have a levelSwitch key with the icon
+// osk-caps-lock-symbolic, but the stock handler latches only when
+// key.level === 1 (keyboard.js:1500) while the layouts say "shift", so it never
+// latches. Here it latches the shift level, and only the Caps Lock key gets
+// the "latched" highlight; the stock _setCurrentLevelLatched() (1600), which
+// highlights the Shift keys and changes their icon, is not called.
+// The long press on lower-case Shift that latched before (1524-1529) is
+// removed; Caps Lock is the only way to latch.
+//
 // Grabs: a GrabHelper modal grab (app folder dialog, panel menus) adds a
 // click gesture that calls ungrab({isUser: true}) for any tap outside the
 // grabbed actor (js/ui/grabHelper.js 154-161), although the same grab
@@ -71,6 +80,7 @@
 // keyboard closes and every editing key with the focused window are logged
 // to the journal with the prefix "erhai-osk". Typed text is never logged.
 import Clutter from 'gi://Clutter';
+import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 import St from 'gi://St';
 
@@ -255,8 +265,42 @@ export default class OskTabletExtension extends Extension {
             close: Keyboard.prototype.close,
             ungrab: GrabHelper.prototype.ungrab,
             updateKeys: Keyboard.prototype._updateKeys,
+            addRowKeys: Keyboard.prototype._addRowKeys,
+            setCurrentLevelLatched: Keyboard.prototype._setCurrentLevelLatched,
         };
         const self = this;
+        Keyboard.prototype._addRowKeys = function (keys, layout, ...rest) {
+            // _addRowKeys() returns nothing; collect the buttons as they are
+            // appended, in the order of their key models.
+            const buttons = [];
+            const appendKey = layout.appendKey;
+            layout.appendKey = (button, ...args) => {
+                buttons.push(button);
+                return appendKey.call(layout, button, ...args);
+            };
+            const emojiVisible = rest[0];
+            const models = keys.filter(key => key.action !== 'emoji' || emojiVisible);
+            self._original.addRowKeys.call(this, keys, layout, ...rest);
+            delete layout.appendKey;
+
+            layout.erhaiCapsKeys ??= [];
+            buttons.forEach((button, i) => {
+                const key = models[i];
+                if (key.action !== 'levelSwitch')
+                    return;
+                if (key.iconName === 'osk-shift-symbolic') {
+                    GObject.signal_handlers_disconnect_matched(button, {signalId: 'long-press'});
+                } else if (key.iconName === 'osk-caps-lock-symbolic') {
+                    layout.erhaiCapsKeys.push(button);
+                    // Runs after the stock handler, which switched the level.
+                    button.connect('released', () => this._setLatched(key.level === 'shift'));
+                }
+            });
+        };
+        Keyboard.prototype._setCurrentLevelLatched = function (layout, latched) {
+            for (const key of layout.erhaiCapsKeys ?? [])
+                key.setLatched(latched);
+        };
         // keyboard.js:1641 — _updateKeys() reads the purpose from the controller.
         Keyboard.prototype._updateKeys = function (...args) {
             this._modifierKeys = new Map();
@@ -326,6 +370,8 @@ export default class OskTabletExtension extends Extension {
         Keyboard.prototype.close = this._original.close;
         GrabHelper.prototype.ungrab = this._original.ungrab;
         Keyboard.prototype._updateKeys = this._original.updateKeys;
+        Keyboard.prototype._addRowKeys = this._original.addRowKeys;
+        Keyboard.prototype._setCurrentLevelLatched = this._original.setCurrentLevelLatched;
         this._original = null;
         this._popup?.destroy();
         this._popup = null;
