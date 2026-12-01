@@ -70,6 +70,8 @@
 // tracking ends when the hide animation starts (_animateHide, 1797), because
 // a struts actor stays a strut while hidden (layout.js:873).
 //
+// Candidates: see kimpanel.js.
+//
 // Stuck highlight in modal dialogs (password prompts): the keyboard gets its
 // events through KeyboardManager.maybeHandleEvent() (1153), which needs an
 // actor under the event. The LEAVE that ends a touch has none (see the
@@ -121,6 +123,8 @@ import {getInputSourceManager} from 'resource:///org/gnome/shell/ui/status/keybo
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {Keyboard} from 'resource:///org/gnome/shell/ui/keyboard.js';
 import {GrabHelper} from 'resource:///org/gnome/shell/ui/grabHelper.js';
+
+import {CandidatePanel} from './kimpanel.js';
 
 // Larger than any real width:height, so AspectContainer never narrows the box.
 const FILL_RATIO = 1e6;
@@ -477,6 +481,7 @@ export default class OskTabletExtension extends Extension {
             }, this);
 
         rebuildKeyboard();
+        this._candidates = new CandidatePanel();
     }
 
     disable() {
@@ -496,6 +501,8 @@ export default class OskTabletExtension extends Extension {
         if (Main.keyboard._keyboard)
             untrackStrut(Main.keyboard._keyboard);
         this._original = null;
+        this._candidates.destroy();
+        this._candidates = null;
         this._popup?.destroy();
         this._popup = null;
         if (this._keyClass) {
