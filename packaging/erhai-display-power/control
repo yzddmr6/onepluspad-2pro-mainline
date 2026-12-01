@@ -1,0 +1,13 @@
+Package: erhai-display-power
+Version: @VERSION@
+Architecture: all
+Maintainer: @MAINTAINER@
+Installed-Size: @INSTALLED_SIZE@
+Section: oldlibs
+Priority: optional
+Description: Transitional package: the screen turns off through GNOME again
+ Earlier versions kept the panel powered and switched only its backlight when
+ the screen turned off. GNOME Settings Daemon's own display power path is used
+ again, which powers the panel off. Upgrading to this empty package removes the
+ backlight service, its socket and the settings daemon adapter; it can be
+ removed afterwards.

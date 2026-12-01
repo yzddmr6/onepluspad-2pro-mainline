@@ -118,7 +118,7 @@ VERSION_FILE = PACKAGING / 'VERSION'
 MAINTAINER = 'yzddmr6 <46088090+yzddmr6@users.noreply.github.com>'
 DEBIAN_SCRIPTS = ('preinst', 'postinst', 'prerm', 'postrm')
 PACKAGES = ('erhai-device-support', 'erhai-firmware', 'erhai-audio',
-            'erhai-firefox', 'erhai-release-notifier', 'erhai-settings', 'erhai-kernel', 'erhai-debug', 'erhai-device',
+            'erhai-firefox', 'erhai-release-notifier', 'erhai-display-power', 'erhai-settings', 'erhai-kernel', 'erhai-debug', 'erhai-device',
             'erhai-snap-graphics', 'erhai-apps')
 PARTS = ('boot', 'init_boot', 'vendor_boot')
 SWITCHER_PROGRAMS = ('switch-common.sh', 'erhai-switch', 'erhai-switch-install-ubuntu-images')
@@ -1159,7 +1159,7 @@ def main():
                 release_file = root / 'usr/share/mainline-release/version'
                 release_file.parent.mkdir(parents=True, exist_ok=True)
                 release_file.write_text(args.release_version + '\n')
-            elif package == 'erhai-release-notifier':
+            elif package in ('erhai-release-notifier', 'erhai-display-power'):
                 install_file(PACKAGING / package / 'copyright',
                              root / 'usr/share/doc' / package / 'copyright', 0o644)
             elif package in ('erhai-debug', 'erhai-firefox', 'erhai-snap-graphics', 'erhai-apps'):

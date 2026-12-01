@@ -1,0 +1,5 @@
+erhai-display-power (@VERSION@) unstable; urgency=medium
+
+  * Transitional package: the screen turns off through GNOME's own path again.
+
+ -- @MAINTAINER@  Tue, 01 Dec 2026 00:00:00 +0000

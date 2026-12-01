@@ -1,0 +1,26 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# The previous version's files (the backlight service and socket, the settings
+# daemon adapter and the mode switch) are gone once this package is unpacked.
+# Stop what may still run from them and take back what the old postinst and
+# erhai-display-power-mode left: the socket's enable link, its masks and marker.
+set -e
+if [ "$1" = configure ]; then
+    if [ -d /run/systemd/system ]; then
+        systemctl stop erhai-display-power.socket erhai-display-power.service >/dev/null 2>&1 || true
+    fi
+    deb-systemd-helper purge erhai-display-power.socket >/dev/null || true
+    deb-systemd-helper unmask erhai-display-power.socket >/dev/null || true
+    for base in /etc /run; do
+        rm -f "$base/erhai/display-power-mode"
+        for path in "$base/udev/rules.d/81-erhai-display-power.rules" \
+            "$base/systemd/user/org.gnome.SettingsDaemon.Power.service.d/80-erhai-backlight.conf" \
+            "$base/systemd/system/erhai-display-power.socket" \
+            "$base/systemd/system/erhai-display-power.service"; do
+            if [ -L "$path" ] && [ "$(readlink "$path")" = /dev/null ]; then
+                rm -f "$path"
+            fi
+        done
+    done
+    if [ -d /run/systemd/system ]; then systemctl daemon-reload || true; fi
+fi
