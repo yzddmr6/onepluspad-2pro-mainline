@@ -1,5 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
+# Copyright (c) 2026 yzddmr6
+# https://github.com/yzddmr6/onepluspad-2pro-mainline
 #
 # erhai-switch -- rotate the Android and Ubuntu boot triplets through the
 # active A/B slot on the OnePlus Pad 2 Pro (OPD2413, SM8750P).

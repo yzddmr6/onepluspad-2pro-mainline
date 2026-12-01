@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
+# Copyright (c) 2026 yzddmr6
+# https://github.com/yzddmr6/onepluspad-2pro-mainline
 #
 # KernelSU install hook. This module carries no boot images and patches
 # nothing in the system: it installs one script and a one-button WebUI.
@@ -9,7 +11,9 @@
 SKIPUNZIP=0
 MODDIR_AT_RUNTIME=/data/adb/modules/erhai_switch
 
-ui_print "- erhai dual boot switch"
+ui_print "- $(sed -n 's/^name=//p' "$MODPATH/module.prop") $(sed -n 's/^version=//p' "$MODPATH/module.prop")"
+ui_print "- Copyright (c) 2026 yzddmr6"
+ui_print "- https://github.com/yzddmr6/onepluspad-2pro-mainline"
 
 if [ "$ARCH" != "arm64" ]; then
 	ui_print "! this module is arm64 only (got $ARCH)"
