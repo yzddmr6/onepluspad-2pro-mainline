@@ -26,3 +26,14 @@ MatchProduct=0x3869
 MatchUdevType=touchpad
 AttrEventCode=-BTN_RIGHT
 AttrInputProp=+INPUT_PROP_BUTTONPAD
+
+# The 21CE:B907 Bluetooth keyboard cover ("COOSTART-OP132") has the same
+# clickpad and the same plain Bluetooth touchpad descriptor.
+[COOSTART-OP132 Touchpad]
+MatchName=COOSTART-OP132 Touchpad
+MatchBus=bluetooth
+MatchVendor=0x21CE
+MatchProduct=0xB907
+MatchUdevType=touchpad
+AttrEventCode=-BTN_RIGHT
+AttrInputProp=+INPUT_PROP_BUTTONPAD

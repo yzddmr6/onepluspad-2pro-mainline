@@ -84,8 +84,9 @@ configure)
 		if [ -w "$mdss" ]; then
 			echo auto > "$mdss" || true
 		fi
-		# Reapply the keymap only to the matching Bluetooth cover.
-		for event in /sys/bus/hid/devices/0005:22D9:3869.*/input/input*/event*; do
+		# Reapply the keymap only to the matching Bluetooth covers.
+		for event in /sys/bus/hid/devices/0005:22D9:3869.*/input/input*/event* \
+			/sys/bus/hid/devices/0005:21CE:B907.*/input/input*/event*; do
 			[ -e "$event/uevent" ] || continue
 			udevadm trigger --action=change "$event" || true
 		done

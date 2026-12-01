@@ -11,3 +11,13 @@ evdev:name:OnePlus Pad 2 Pro Keyboard Consumer Control:*
 
 evdev:input:b0005v22D9p3869*
  KEYBOARD_KEY_c0224=esc
+
+# A Bluetooth keyboard cover for this tablet that identifies as
+# 21CE:B907 ("COOSTART-OP132 ...") sends the same consumer usage for
+# Escape and has the same separate consumer-control interface.
+evdev:name:COOSTART-OP132 Consumer Control:*
+ ID_INPUT_KEYBOARD=1
+ KEYBOARD_KEY_c0224=esc
+
+evdev:input:b0005v21CEpB907*
+ KEYBOARD_KEY_c0224=esc
