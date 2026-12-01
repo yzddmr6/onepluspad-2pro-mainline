@@ -59,6 +59,11 @@
 // never clears it, so after a rebuild _setModifierEnabled() (1562) touches
 // destroyed buttons; the map is emptied before each rebuild.
 //
+// Automatic capitals: _updateLevelFromHints() (1306) switches to the shift
+// level on the application's content hints (upper case, title case, start of
+// a sentence). Only its other half is kept: an unlatched Shift drops back to
+// lower case after one key (1360).
+//
 // Caps Lock: the extended layouts have a levelSwitch key with the icon
 // osk-caps-lock-symbolic, but the stock handler latches only when
 // key.level === 1 (keyboard.js:1500) while the layouts say "shift", so it never
@@ -267,8 +272,14 @@ export default class OskTabletExtension extends Extension {
             updateKeys: Keyboard.prototype._updateKeys,
             addRowKeys: Keyboard.prototype._addRowKeys,
             setCurrentLevelLatched: Keyboard.prototype._setCurrentLevelLatched,
+            updateLevelFromHints: Keyboard.prototype._updateLevelFromHints,
         };
         const self = this;
+        Keyboard.prototype._updateLevelFromHints = function (userInputHappened) {
+            if (!this._latched && userInputHappened &&
+                this._currentPage === this._layers['shift'])
+                this._setActiveLevel('default');
+        };
         Keyboard.prototype._addRowKeys = function (keys, layout, ...rest) {
             // _addRowKeys() returns nothing; collect the buttons as they are
             // appended, in the order of their key models.
@@ -371,6 +382,7 @@ export default class OskTabletExtension extends Extension {
         GrabHelper.prototype.ungrab = this._original.ungrab;
         Keyboard.prototype._updateKeys = this._original.updateKeys;
         Keyboard.prototype._addRowKeys = this._original.addRowKeys;
+        Keyboard.prototype._updateLevelFromHints = this._original.updateLevelFromHints;
         Keyboard.prototype._setCurrentLevelLatched = this._original.setCurrentLevelLatched;
         this._original = null;
         this._popup?.destroy();
