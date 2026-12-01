@@ -2,7 +2,7 @@
   "erhai-apps": "0.12.0+bd79060f1",
   "erhai-archive-keyring": ">= 1.2",
   "erhai-audio": "0.11.0+b41f15817",
-  "erhai-device-support": "1.0.0+be4457ea8",
+  "erhai-device-support": "1.0.0+b762f98a7",
   "erhai-firefox": "0.10.0+b6fe01b58",
   "erhai-firmware": "1.0.0+ba3df6458",
   "erhai-iris-vaapi": "0.4.0+git.4125b11-2",
