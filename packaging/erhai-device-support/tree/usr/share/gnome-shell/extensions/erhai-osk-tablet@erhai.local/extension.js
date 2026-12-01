@@ -59,6 +59,17 @@
 // never clears it, so after a rebuild _setModifierEnabled() (1562) touches
 // destroyed buttons; the map is emptied before each rebuild.
 //
+// Windows above the keyboard: the shell slides the focused window up only
+// when the application reported a cursor rectangle through the input method
+// (setCursorLocation, 1230; _animateWindow from _animateShow, 1774), which
+// applications that use Fcitx5 never do, so the keyboard covers the bottom
+// of the window. When the show animation has finished
+// (_animateShowComplete, 1791) the keyboard is tracked as chrome that
+// affects the struts (js/ui/layout.js trackChrome, 909; _updateRegions,
+// 1070), so the work area ends above it and maximized windows shrink. The
+// tracking ends when the hide animation starts (_animateHide, 1797), because
+// a struts actor stays a strut while hidden (layout.js:873).
+//
 // Stuck highlight in modal dialogs (password prompts): the keyboard gets its
 // events through KeyboardManager.maybeHandleEvent() (1153), which needs an
 // actor under the event. The LEAVE that ends a touch has none (see the
@@ -196,6 +207,22 @@ function rebuildKeyboard() {
     manager._syncEnabled();
 }
 
+// _setupKeyboard() already tracks the keyboard as chrome (keyboard.js:1262)
+// and a second trackChrome() throws, so the parameters are changed by
+// untracking first. A destroyed keyboard is untracked by the layout manager
+// itself (layout.js _trackActor, 962).
+function retrack(keyboard, params) {
+    Main.layoutManager.untrackChrome(keyboard);
+    Main.layoutManager.trackChrome(keyboard, params);
+}
+
+function untrackStrut(keyboard) {
+    if (!keyboard._erhaiStrut)
+        return;
+    retrack(keyboard, {affectsStruts: false});
+    keyboard._erhaiStrut = false;
+}
+
 // Whether the event being processed is a pointer or touch event inside the
 // shown keyboard. Coordinates are used rather than the event actor, which
 // Clutter clears at the end of a touch sequence.
@@ -278,6 +305,8 @@ export default class OskTabletExtension extends Extension {
             close: Keyboard.prototype.close,
             ungrab: GrabHelper.prototype.ungrab,
             updateKeys: Keyboard.prototype._updateKeys,
+            animateShowComplete: Keyboard.prototype._animateShowComplete,
+            animateHide: Keyboard.prototype._animateHide,
             addRowKeys: Keyboard.prototype._addRowKeys,
             setCurrentLevelLatched: Keyboard.prototype._setCurrentLevelLatched,
             updateLevelFromHints: Keyboard.prototype._updateLevelFromHints,
@@ -319,6 +348,17 @@ export default class OskTabletExtension extends Extension {
         Keyboard.prototype._setCurrentLevelLatched = function (layout, latched) {
             for (const key of layout.erhaiCapsKeys ?? [])
                 key.setLatched(latched);
+        };
+        Keyboard.prototype._animateShowComplete = function (...args) {
+            self._original.animateShowComplete.apply(this, args);
+            if (!this._erhaiStrut) {
+                retrack(this, {affectsStruts: true});
+                this._erhaiStrut = true;
+            }
+        };
+        Keyboard.prototype._animateHide = function (...args) {
+            untrackStrut(this);
+            return self._original.animateHide.apply(this, args);
         };
         // keyboard.js:1641 — _updateKeys() reads the purpose from the controller.
         Keyboard.prototype._updateKeys = function (...args) {
@@ -389,9 +429,13 @@ export default class OskTabletExtension extends Extension {
         Keyboard.prototype.close = this._original.close;
         GrabHelper.prototype.ungrab = this._original.ungrab;
         Keyboard.prototype._updateKeys = this._original.updateKeys;
+        Keyboard.prototype._animateShowComplete = this._original.animateShowComplete;
+        Keyboard.prototype._animateHide = this._original.animateHide;
         Keyboard.prototype._addRowKeys = this._original.addRowKeys;
         Keyboard.prototype._updateLevelFromHints = this._original.updateLevelFromHints;
         Keyboard.prototype._setCurrentLevelLatched = this._original.setCurrentLevelLatched;
+        if (Main.keyboard._keyboard)
+            untrackStrut(Main.keyboard._keyboard);
         this._original = null;
         this._popup?.destroy();
         this._popup = null;
