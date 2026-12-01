@@ -1,6 +1,6 @@
 {
   "source_repository": "https://github.com/yzddmr6/xiaomipad-8pro-mainline",
-  "source_commit": "1386e81567884aedd538ecc31112e5c2e446ec54",
+  "source_commit": "9654edb8cb726eafec34afb77602b3e4bca56527",
   "packages": {
     "gnome-control-center-data": {
       "file": "gnome-control-center-data_50.3-0ubuntu0.2+piano2_all.deb",
@@ -27,40 +27,40 @@
       "sha256": "68bf7682f4016d45c077cb33fc0ae91a13687d8044ead174eb81c5d72809b06d"
     },
     "gir1.2-mutter-18": {
-      "file": "gir1.2-mutter-18_50.1-0ubuntu2.5+sm8750.1_arm64.deb",
-      "version": "50.1-0ubuntu2.5+sm8750.1",
+      "file": "gir1.2-mutter-18_50.1-0ubuntu2.5+sm8750.2_arm64.deb",
+      "version": "50.1-0ubuntu2.5+sm8750.2",
       "architecture": "arm64",
-      "sha256": "26a67ecdf48879489405c11aa594ebd79d577d9a253db44e0634a0a86b3cfc39"
+      "sha256": "6f6581204d486fe1287c341c6ed95d6d26010ee324a1b8ab721b56d7079dce77"
     },
     "libmutter-18-0": {
-      "file": "libmutter-18-0_50.1-0ubuntu2.5+sm8750.1_arm64.deb",
-      "version": "50.1-0ubuntu2.5+sm8750.1",
+      "file": "libmutter-18-0_50.1-0ubuntu2.5+sm8750.2_arm64.deb",
+      "version": "50.1-0ubuntu2.5+sm8750.2",
       "architecture": "arm64",
-      "sha256": "e3cbe58289e05a5c643395753224ec9fecd6801932770c664d4a1db766927466"
+      "sha256": "3c40c9e391e281b9ab9a26ade44659d43a3aa55ee2d77448dfec2c60ba394520"
     },
     "mutter-common": {
-      "file": "mutter-common_50.1-0ubuntu2.5+sm8750.1_all.deb",
-      "version": "50.1-0ubuntu2.5+sm8750.1",
+      "file": "mutter-common_50.1-0ubuntu2.5+sm8750.2_all.deb",
+      "version": "50.1-0ubuntu2.5+sm8750.2",
       "architecture": "all",
-      "sha256": "ca505d1492f2824ca09b419c0bea7f6eb3866f180d40f1c8d13cc0f634544408"
+      "sha256": "916cd9ebcb4f10bcdde7bbdb505342a2c7adb5bd529c4b2dfc96d9ab0a36822b"
     },
     "mutter-common-bin": {
-      "file": "mutter-common-bin_50.1-0ubuntu2.5+sm8750.1_arm64.deb",
-      "version": "50.1-0ubuntu2.5+sm8750.1",
+      "file": "mutter-common-bin_50.1-0ubuntu2.5+sm8750.2_arm64.deb",
+      "version": "50.1-0ubuntu2.5+sm8750.2",
       "architecture": "arm64",
-      "sha256": "df9edbc6da362c2f6cb300e179367785e718454c898548ea217b33043dafd9b2"
+      "sha256": "5f7521c6240919b9dae1a99faa544d79ed06661373e0ceaa3a6c620fefde311b"
     },
     "gnome-shell": {
-      "file": "gnome-shell_50.1-0ubuntu1.5+piano3_arm64.deb",
-      "version": "50.1-0ubuntu1.5+piano3",
+      "file": "gnome-shell_50.1-0ubuntu1.5+piano5_arm64.deb",
+      "version": "50.1-0ubuntu1.5+piano5",
       "architecture": "arm64",
-      "sha256": "54ee5c430c0f05e76d14e75c6f53cb1c96c5b07eb6dc7de73f24695608dc3dc3"
+      "sha256": "00a694e22e030d51a28376cf3435cae830f2a0d499998734f2f1a6062a3aa71e"
     },
     "gnome-shell-common": {
-      "file": "gnome-shell-common_50.1-0ubuntu1.5+piano3_all.deb",
-      "version": "50.1-0ubuntu1.5+piano3",
+      "file": "gnome-shell-common_50.1-0ubuntu1.5+piano5_all.deb",
+      "version": "50.1-0ubuntu1.5+piano5",
       "architecture": "all",
-      "sha256": "a9c5c76849e0db0d4cbb1d2567b0aca5b54b5d967f08c14fe68b6dbd78b94681"
+      "sha256": "a3965a326a38fe6243c3a4b5d214a59dab6adf510174897676f17c9c0f140872"
     }
   }
 }
