@@ -42,6 +42,14 @@
       "origin": "the same stock OTA package; read with mtools, so the build needs no privileges",
       "release": "OPD2413_11.C.34_1340_202607031844"
     },
+    "stock-bluetooth": {
+      "kind": "fat",
+      "path": "cache/stock-c34-full/images/bluetooth.img",
+      "sha256": "501763e5bab62f20efbfed744ef7110102f5f765d13d471f10a254095d1f3284",
+      "license": "Proprietary vendor firmware; original vendor terms apply, not covered by the project GPL.",
+      "origin": "the same stock OTA package, bluetooth partition; read with mtools, so the build needs no privileges",
+      "release": "OPD2413_11.C.34_1340_202607031844"
+    },
     "stock-odm": {
       "kind": "erofs",
       "path": "cache/stock-c34-full/images/odm.img",
@@ -75,7 +83,7 @@
   },
   "notes": {
     "novatek/nt36536-xn242.bin": "the vendor keeps the touch application firmware as a property inside a dtbo overlay (nt36536@0/firmware-data-0); the driver loses it on every panel prepare and requests it again, so the installed root has to carry it",
-    "qca/gngbtfw20.mbn": "what mainline hci_qca asks a WCN7860 for (qca/gngbtfw%02x.mbn plus a gngbtnv name built from the board id). Confirmed on this unit on 2026-09-22, once BT_EN was wired to the right PMIC: the driver requests exactly these two names and the controller comes up on them -- \"QCA Downloading qca/gngbtfw20.mbn\", then \"qca/gngbtnv20.bin\", then \"QCA FW build version: BTFW.GANGES.2.0.0-00440-PATCHZ-1_DEF\". No board-id variant is needed: btqca reads this unit's board id as 0 and so asks for the plain gngbtnv20.bin rather than a gngbtnv20.b<id>. The stock stack uses a different set entirely -- brhbtfw10.tlv and brhbtnv10.b* in bluetooth.img -- which this port does not use.",
+    "qca/gngbtfw20.mbn": "what mainline hci_qca asks a WCN7860 for: qca/gngbtfw%02x.mbn by ROM version, then a gngbtnv20 NVM named from the board id the controller reports. This unit reports board id 0, so the driver asks for the plain gngbtnv20.bin, and so does the stock HAL: it names the NVM gngbtnv20.b<board id> and falls back to the plain file, and the CN build adds no region suffix (ro.vendor.oplus.regionmark=CN; the _eu/_in/_na files are for export builds). Both files are this ColorOS build's own pair, BTFW.GANGES.2.0.0-00343: an NVM carries the label of the rampatch it belongs to, and the 00440 rampatch rejects the 00343 NVM (HCI status 0x06). Until v1.0.0 the package carried ROCKNIX's 00440 pair, whose NVM is another device's. On this unit, three alternating 25 s LE scans at one spot: stock pair 23, 21, 22 advertisers; ROCKNIX pair 19, 23, 20; the stock .b2e and .b3e NVMs 2, 2, 0 and 0, 0, 0.",
     "qcom/sm8750/gen80000_zap.mbn": "the linux-firmware zap, signed with the SecTools test root for Qualcomm reference devices; this retail unit's TZ rejects it. Kept because a unit whose TZ accepts the test root needs it. qcom/sm8750/erhai/gen80000_zap.mbn is the same shader signed for this product",
     "qcom/sm8750/erhai/": "the ADSP PIL set is per-firmware-build; it is the modem_a content of the ColorOS build this tablet runs, and the DT points remoteproc at adsp.mdt and adsp_dtb.mdt under this directory",
     "awinic/erhai/aw88261_acf.bin": "Unmodified /odm/firmware/aw882xx_acf.bin, verified against the running stock system. AW88261 V0 ACF; the codec firmware-name must select this board-specific path. Channel profiles are ROM data, not per-unit factory calibration. The kernel DT selects it for all six amplifiers; their DVDD supply is still a placeholder and playback is unverified.",
@@ -172,17 +180,17 @@
     },
     {
       "install": "qca/gngbtfw20.mbn",
-      "from": "rocknix-extra-firmware",
-      "member": "extra-firmware-2b7207cfcb80c53c09dc6e04165789ecaf2d3348/SM8750/qca/gngbtfw20.mbn",
-      "sha256": "84e210e2ba386a9bad91a2d9dd5d1f4e2559b385f226b463dcfa4d8159f5937f",
-      "size": 260616
+      "from": "stock-bluetooth",
+      "member": "::/image/gngbtfw20.mbn",
+      "sha256": "598f53b4dc78763bcf5495eb89dd32fd660a813e5ccb3c6c8de49d1ebc6814f1",
+      "size": 228848
     },
     {
       "install": "qca/gngbtnv20.bin",
-      "from": "rocknix-extra-firmware",
-      "member": "extra-firmware-2b7207cfcb80c53c09dc6e04165789ecaf2d3348/SM8750/qca/gngbtnv20.bin",
-      "sha256": "a4586f5205dc3752f7d52fd6b7106b02ffe877774e5633018ac48be99d5a079b",
-      "size": 13415
+      "from": "stock-bluetooth",
+      "member": "::/image/gngbtnv20.bin",
+      "sha256": "a3d659d9fae4dfd0e0ee857ba76443bccbdec9d16c4cd6ea718f576a50b6a8f4",
+      "size": 13319
     },
     {
       "install": "qcom/gen80000_sqe.fw",

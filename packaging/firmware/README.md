@@ -28,7 +28,8 @@ source versions; the project release is **v0.3.0**.
 | 1 | the same OTA, `vendor.img:/firmware/vpu35_4v.mbn` | the vendor-signed Iris (VPU 3.5) video core image at `qcom/sm8750/erhai/vpu35_4v.mbn`; linux-firmware carries no SM8750 Iris image, and this unit's TZ authenticates only the vendor-signed one |
 | 1 | the same OTA, `vendor.img:/firmware/gen80000_zap.mbn` | the Adreno 830 zap shader signed for this product, at `qcom/sm8750/erhai/gen80000_zap.mbn`; see below |
 | 2 | the same OTA, `odm.img:/etc/wifi/peach/bdwlan.elf` and `regdb.bin` | this product's WCN7860 board data and regulatory database, a candidate at `ath12k/WCN7860/hw2.0/erhai/`; `board-2.bin` there is the two files packed by `ath12k-bdencoder` from qca-swiss-army-knife commit `6df4dae3`, `regdb.bin` is the plain file |
-| 9 | ROCKNIX `extra-firmware`, commit `2b7207cf` | WCN7860 Wi-Fi (`ath12k/`) and Bluetooth (`qca/`), which upstream linux-firmware does not carry |
+| 2 | the same OTA, `bluetooth.img:/image/gngbtfw20.mbn` and `gngbtnv20.bin` | the WCN7860 Bluetooth rampatch and NVM under `qca/`, the pair this build loads: the controller reports board ID 0 and the CN build uses no region variant |
+| 7 | ROCKNIX `extra-firmware`, commit `2b7207cf` | WCN7860 Wi-Fi (`ath12k/`), which upstream linux-firmware does not carry |
 | 4 | linux-firmware | Adreno 830 SQE/GMU/AQE microcode and the SM8750 zap shader signed with Qualcomm's test root |
 
 Nothing here is modified or recompiled: each file is the bytes its input
