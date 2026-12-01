@@ -17,7 +17,7 @@ m4 and alsa-utils; each graphics/sensor build has its own pinned dependencies.
 The kernel checkout must contain the project commit recorded in
 [`kernel/source.json`](../kernel/source.json). The `upstream` URL there identifies
 Linux stable; it does not contain this tablet's patches. The device kernel is
-maintained in [linux-sm8750-erhai](https://github.com/yzddmr6/linux-sm8750-erhai).
+maintained in [linux-sm8750](https://github.com/yzddmr6/linux-sm8750).
 Place the matching checkout
 at `kernel/linux` under this checkout, or set `ERHAI_WORKSPACE` to a workspace
 containing `kernel/linux`. Do not substitute an unmodified upstream kernel.
@@ -27,7 +27,7 @@ Use Git checkouts so the build can record the source revisions:
 ```sh
 git clone https://github.com/yzddmr6/onepluspad-2pro-mainline.git
 cd onepluspad-2pro-mainline
-git clone --filter=blob:none https://github.com/yzddmr6/linux-sm8750-erhai.git kernel/linux
+git clone --filter=blob:none https://github.com/yzddmr6/linux-sm8750.git kernel/linux
 kernel_commit=$(python3 -c 'import json; print(json.load(open("kernel/source.json"))["kernel"]["commit"])')
 git -C kernel/linux checkout "$kernel_commit"
 ```

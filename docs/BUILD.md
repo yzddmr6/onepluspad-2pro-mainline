@@ -3,7 +3,7 @@
 [English](BUILD.en.md) · [项目首页](../README.md)
 
 在 Linux 主机上构建内核、设备包与 Ubuntu 根系统。内核源码由
-[linux-sm8750-erhai](https://github.com/yzddmr6/linux-sm8750-erhai) 单独维护，
+[linux-sm8750](https://github.com/yzddmr6/linux-sm8750) 单独维护，
 必须使用输入清单指定的项目提交和原始输入。
 
 ## 主机与源码
@@ -17,7 +17,7 @@ OpenSSL/ELF 开发头文件与 kmod；ccache 可选。音频构建另需 m4 和 
 ```sh
 git clone https://github.com/yzddmr6/onepluspad-2pro-mainline.git
 cd onepluspad-2pro-mainline
-git clone --filter=blob:none https://github.com/yzddmr6/linux-sm8750-erhai.git kernel/linux
+git clone --filter=blob:none https://github.com/yzddmr6/linux-sm8750.git kernel/linux
 kernel_commit=$(python3 -c 'import json; print(json.load(open("kernel/source.json"))["kernel"]["commit"])')
 git -C kernel/linux checkout "$kernel_commit"
 ```

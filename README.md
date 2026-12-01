@@ -203,7 +203,7 @@ sudo apt update && sudo apt full-upgrade
 | 仓库 | 内容 |
 |---|---|
 | [onepluspad-2pro-mainline](https://github.com/yzddmr6/onepluspad-2pro-mainline) | 设备包、用户态适配、构建工具与文档 |
-| [linux-sm8750-erhai](https://github.com/yzddmr6/linux-sm8750-erhai) | Linux 内核源码、驱动、设备树与内核配置 |
+| [linux-sm8750](https://github.com/yzddmr6/linux-sm8750) | Linux 内核源码、驱动、设备树与内核配置 |
 
 构建使用的内核提交记录在 [kernel/source.json](kernel/source.json)。
 构建步骤见[构建指南](docs/BUILD.md)，提交与反馈方式见[参与贡献](CONTRIBUTING.md)。

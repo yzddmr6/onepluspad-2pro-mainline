@@ -219,7 +219,7 @@ personal information before sharing. Use the channels above for discussion.
 | Repository | Owns |
 |---|---|
 | [onepluspad-2pro-mainline](https://github.com/yzddmr6/onepluspad-2pro-mainline) | Device packages, userspace integration, build tools and documentation |
-| [linux-sm8750-erhai](https://github.com/yzddmr6/linux-sm8750-erhai) | Linux kernel source, drivers, device trees and kernel configuration |
+| [linux-sm8750](https://github.com/yzddmr6/linux-sm8750) | Linux kernel source, drivers, device trees and kernel configuration |
 
 The kernel revision used for builds is recorded in [kernel/source.json](kernel/source.json).
 See the [build guide](docs/BUILD.en.md) and [contribution guide](CONTRIBUTING.md).
