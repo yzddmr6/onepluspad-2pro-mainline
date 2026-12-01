@@ -11,7 +11,7 @@
   "erhai-mesa": "26.2.6+erhai16",
   "erhai-npu-firmware": "0.1+git20261112.e1f7593-5",
   "erhai-sensors": "0.7.2+bd5b549e8",
-  "erhai-settings": "0.12.0+b24ef219c",
+  "erhai-settings": "1.0.0+bff5bdb53",
   "erhai-snap-graphics": "0.9.0+b741d65f3",
   "erhai-video-defaults": "0.4.0",
   "gir1.2-casilda-1.0": ">= 1.4.0-1+gunyahvm4",
