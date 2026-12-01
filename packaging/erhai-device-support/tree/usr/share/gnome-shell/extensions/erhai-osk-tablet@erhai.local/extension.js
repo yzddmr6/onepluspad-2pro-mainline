@@ -11,9 +11,10 @@
 // (KeyContainer, 81), so a ratio no box can reach leaves the allocation
 // untouched and the keys widen to the full keyboard.
 //
-// Empty suggestion row: the word-suggestion box (Suggestions, 121) stays
-// shown and keeps its height when it has no words. It is hidden while empty
-// and shown again when a word is added.
+// Suggestion row: the keyboard height is fixed, so an extra row shrinks every
+// key. The word-suggestion row (Suggestions, 121) and the editing row share one
+// slot of the same height (stylesheet.css): the editing row while there are no
+// words, the words in its place while composing, spread over the whole width.
 //
 // Held keys: a key with a keyval (the arrows of the stock layouts) sends
 // press and release together when the finger lifts (Key._release, 312), so
@@ -602,15 +603,6 @@ export default class OskTabletExtension extends Extension {
         if (keyboard._erhaiEditBar || !keyboard._aspectContainer)
             return;
 
-        const suggestions = keyboard._suggestions;
-        if (suggestions) {
-            const sync = () => {
-                suggestions.visible = suggestions.get_n_children() > 0;
-            };
-            suggestions.connectObject('child-added', sync, 'child-removed', sync, this);
-            sync();
-        }
-
         const bar = new St.BoxLayout({style_class: 'erhai-osk-edit-bar', x_expand: true});
         for (const spec of EDIT_KEYS) {
             const key = makeKey(spec.label, () => {
@@ -626,6 +618,27 @@ export default class OskTabletExtension extends Extension {
         }
         keyboard.insert_child_below(bar, keyboard._aspectContainer);
         keyboard._erhaiEditBar = bar;
+
+        const suggestions = keyboard._suggestions;
+        if (suggestions) {
+            const sync = () => {
+                const composing = suggestions.get_n_children() > 0;
+                suggestions.visible = composing;
+                bar.visible = !composing;
+            };
+            // Stock: centred at its natural width (Suggestions._init, 125).
+            suggestions.x_align = Clutter.ActorAlign.FILL;
+            suggestions.x_expand = true;
+            suggestions.connectObject('child-added', (box, child) => {
+                if (child instanceof St.Button) {
+                    child.x_expand = true;
+                    child.add_style_class_name('keyboard-key');
+                } else
+                    child.y_align = Clutter.ActorAlign.CENTER;
+                sync();
+            }, 'child-removed', sync, this);
+            sync();
+        }
     }
 
     _activate(spec) {
