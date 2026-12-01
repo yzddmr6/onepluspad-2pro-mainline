@@ -84,6 +84,9 @@ rotates. A hook may replace `boot.img` together with its `SHA256SUMS` line;
 if it fails, or leaves an image that does not match `SHA256SUMS`, the store
 and the slot stay as they were. `ERHAI_SWITCH_ACTIVATE=0` tells it that the
 set is being assembled into an image and `/dev` is not this tablet's.
+`kernel.json` has `"abl_display_handover": true` when the kernel keeps the
+regulator voltages the bootloader left, which an entry that keeps the
+bootloader's display needs.
 
 ## Build the Android module
 

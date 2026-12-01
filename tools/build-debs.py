@@ -811,6 +811,25 @@ def checked_sink_layout(path, wanted, in_vendor_boot=False):
         die(f'{path}: {error}')
 
 
+def keeps_boot_voltages(kernel_out, build):
+    """Whether the built kernel reports a regulator voltage the bootloader left instead of replaying it.
+
+    A boot entry that keeps the ABL display hands Linux LDO12B at 1900 mV. The RPMh regulator ops
+    that read the vote back through get_voltage_sel() round it up to the 1904 mV step and send that
+    with the first enable, which resets the tablet; the get_voltage() form reports 1900 mV and sends
+    nothing until Linux asks. Decided from the built System.map, so a source without that driver
+    change never claims it.
+    """
+    config = set((Path(kernel_out) / '.config').read_text().splitlines())
+    system_map = Path(kernel_out) / 'System.map'
+    if sha256_file(system_map) != build['module_metadata']['System.map']:
+        die('System.map does not match the kernel build')
+    symbols = {line.split()[2] for line in system_map.read_text().splitlines() if line.count(' ') >= 2}
+    return ('CONFIG_REGULATOR_QCOM_RPMH=y' in config
+            and 'rpmh_regulator_vrm_get_voltage' in symbols
+            and 'rpmh_regulator_vrm_get_voltage_sel' not in symbols)
+
+
 def build_triplet(args, work):
     """Kernel Image + ABL device tree + initramfs -> a signed boot triplet."""
     if args.triplet_signed:
@@ -892,6 +911,9 @@ def stage_kernel(root, args, work, release):
         'cmdline': cmdline,
         'debug_channel': bool(cmdline and 'erhai.debug=1' in cmdline),
         'abl_sink_layout': layout,
+        # Read by other boot entries that keep the ABL display (installed as kernel.json in
+        # the switcher's store): only a kernel with this set survives that handover.
+        'abl_display_handover': keeps_boot_voltages(args.kernel_out, build),
         'kernel_modules': {'count': module_meta['module_count'],
                            'vermagic': module_meta['vermagic'],
                            'manifest_sha256': sha256_file(module_record)},
