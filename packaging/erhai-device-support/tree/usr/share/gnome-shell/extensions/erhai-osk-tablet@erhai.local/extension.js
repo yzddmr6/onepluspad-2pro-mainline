@@ -59,6 +59,12 @@
 // never clears it, so after a rebuild _setModifierEnabled() (1562) touches
 // destroyed buttons; the map is emptied before each rebuild.
 //
+// Stuck highlight in modal dialogs (password prompts): the keyboard gets its
+// events through KeyboardManager.maybeHandleEvent() (1153), which needs an
+// actor under the event. The LEAVE that ends a touch has none (see the
+// piano-osk-guard extension), so the key keeps its :hover style. Hover is
+// cleared on release, as Key.cancel() (328) does.
+//
 // Automatic capitals: _updateLevelFromHints() (1306) switches to the shift
 // level on the application's content hints (upper case, title case, start of
 // a sentence). Only its other half is kept: an unlatched Shift drops back to
@@ -155,6 +161,7 @@ function makeKey(label, onActivate, styleClass = '') {
         return Clutter.EVENT_STOP;
     });
     button.connect('button-release-event', () => {
+        button.set_hover(false);
         button.remove_style_pseudo_class('active');
         onActivate();
         return Clutter.EVENT_STOP;
@@ -164,6 +171,7 @@ function makeKey(label, onActivate, styleClass = '') {
         if (type === Clutter.EventType.TOUCH_BEGIN) {
             button.add_style_pseudo_class('active');
         } else if (type === Clutter.EventType.TOUCH_END) {
+            button.set_hover(false);
             button.remove_style_pseudo_class('active');
             onActivate();
         } else if (type === Clutter.EventType.TOUCH_CANCEL) {
@@ -468,6 +476,7 @@ export default class OskTabletExtension extends Extension {
                 // The press already went out; skip the press+release pair.
                 this._pressed = false;
             }
+            args[0]?.set_hover(false);
             return original._release.apply(this, args);
         };
         proto.cancel = function (...args) {
