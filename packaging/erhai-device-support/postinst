@@ -77,10 +77,13 @@ configure)
 	# radio's next add event, not eventually.
 	if command -v udevadm >/dev/null 2>&1; then
 		udevadm control --reload >/dev/null 2>&1 || true
-		# Apply the display retention workaround to an already-bound MDSS.
-		# Replaying only this platform change leaves network devices alone.
-		udevadm trigger --action=change --subsystem-match=platform \
-			--sysname-match=ae00000.display-subsystem || true
+		# Earlier versions pinned the MDSS parent runtime-active with a udev
+		# rule. The rule is gone, so give the parent back to runtime PM now
+		# rather than at the next boot.
+		mdss=/sys/bus/platform/devices/ae00000.display-subsystem/power/control
+		if [ -w "$mdss" ]; then
+			echo auto > "$mdss" || true
+		fi
 		# Reapply the keymap only to the matching Bluetooth cover.
 		for event in /sys/bus/hid/devices/0005:22D9:3869.*/input/input*/event*; do
 			[ -e "$event/uevent" ] || continue

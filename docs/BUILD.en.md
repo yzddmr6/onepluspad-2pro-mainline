@@ -164,7 +164,7 @@ watchdog from a boot that never reached the service.
 ## Device packages
 
 The installed system is Canonical's Ubuntu, unpacked as it ships. The
-functional device layer is packaged separately. The GNOME display-power adapter targets Settings Daemon 50; diagnostics are a separate optional package.
+functional device layer is packaged separately; diagnostics are a separate optional package.
 
 `RELEASE_VERSION` is the GitHub release tag without its `v` prefix, supplied by the release process. It is required when building device support and is written to `/usr/share/mainline-release/version` for desktop update notifications, independently of the component counter in `packaging/VERSION`.
 
@@ -187,7 +187,6 @@ python3 tools/build-debs.py --release-version "$RELEASE_VERSION" --output out/de
 | `erhai-kernel-image-<release>` | matching signed boot images and configured modules; installation only populates files and runs `depmod`, allowing RAM validation before selection |
 | `erhai-firmware` | the firmware closure the mainline drivers ask for and the distribution does not ship under those names |
 | `erhai-audio` | the board AudioReach topology and UCM for the internal microphones; DisplayPort playback follows connector availability, and internal speakers are enabled by default with a persistent opt-out (see [daily-use policies](DAILY.en.md)) |
-| `erhai-display-power` | the backlight power service, its socket and the GNOME 50 display-power adapter; it requires the kernel's single led-backlight device |
 | `erhai-debug` (optional) | USB DHCP and key-only SSH for the development boot profile. Provision a host public key as described in the installation guide. |
 | `erhai-device` | a metapackage depending on the required device packages |
 

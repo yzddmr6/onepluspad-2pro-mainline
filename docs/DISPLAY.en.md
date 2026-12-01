@@ -3,9 +3,9 @@
 [中文](DISPLAY.md) · [Project overview](../README.en.md)
 
 The panel is driven by a single `led-backlight` device (both KTZ8868 chips behind one
-backlight), and `erhai-display-power` switches that device's `bl_power` to blank the screen
-without tearing down the display link. This note is about the two desktop-facing paths around
-it, which are easy to mix up.
+backlight). Blanking uses GNOME's own path: Mutter switches the display output off, the panel
+is powered down with it and initialised again when the screen comes back. This note is about
+the two desktop-facing paths around the backlight, which are easy to mix up.
 
 ## Where the "Automatic Brightness" switch lives
 
@@ -63,4 +63,4 @@ stays on screen either way — what is at stake is whether its writes reach the 
 
 * Idle dimming and blanking follow Ubuntu defaults; see [System suspend](SUSPEND.en.md)
   for timings, automatic suspend and user settings.
-* Blanking and `bl_power` are handled by `erhai-display-power`; nothing here changes them.
+* Blanking switches the display output off through GNOME and powers the panel down; nothing here changes it.

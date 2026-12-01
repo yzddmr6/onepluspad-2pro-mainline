@@ -117,7 +117,7 @@ MANIFEST = PACKAGING / 'firmware-manifest.json'
 VERSION_FILE = PACKAGING / 'VERSION'
 MAINTAINER = 'yzddmr6 <46088090+yzddmr6@users.noreply.github.com>'
 DEBIAN_SCRIPTS = ('preinst', 'postinst', 'prerm', 'postrm')
-PACKAGES = ('erhai-display-power', 'erhai-device-support', 'erhai-firmware', 'erhai-audio',
+PACKAGES = ('erhai-device-support', 'erhai-firmware', 'erhai-audio',
             'erhai-firefox', 'erhai-release-notifier', 'erhai-settings', 'erhai-kernel', 'erhai-debug', 'erhai-device',
             'erhai-snap-graphics', 'erhai-apps')
 PARTS = ('boot', 'init_boot', 'vendor_boot')
@@ -467,16 +467,6 @@ def stage_device_support(root):
     # What lives inside is state -- the triplets, the log, state.json -- and
     # belongs to the switcher and to erhai-kernel's postinst.
     (root / 'var/lib/erhai/switch').mkdir(parents=True, exist_ok=True)
-
-
-def stage_display_power(root):
-    copy_tree(PACKAGING / 'erhai-display-power/tree', root)
-    target = root / 'usr/lib/aarch64-linux-gnu/erhai/gsd-backlight-compat.so'
-    target.parent.mkdir(parents=True, exist_ok=True)
-    run(['aarch64-linux-gnu-gcc', '-std=c11', '-D_GNU_SOURCE', '-O2', '-Wall',
-         '-Wextra', '-Werror', '-shared', '-fPIC', '-Wl,-z,relro,-z,now',
-         '-Wl,-z,defs', '-o', str(target),
-         str(PACKAGING / 'erhai-display-power/gsd-backlight-compat.c')])
 
 
 def stage_firmware(root, manifest, firmware_tree=None):
@@ -1172,8 +1162,6 @@ def main():
             elif package == 'erhai-release-notifier':
                 install_file(PACKAGING / package / 'copyright',
                              root / 'usr/share/doc' / package / 'copyright', 0o644)
-            elif package == 'erhai-display-power':
-                stage_display_power(root)
             elif package in ('erhai-debug', 'erhai-firefox', 'erhai-snap-graphics', 'erhai-apps'):
                 copy_tree(PACKAGING / package / 'tree', root)
                 if package == 'erhai-apps':
@@ -1235,7 +1223,7 @@ def main():
         epoch = source_date_epoch(args.kernel_out if kernel_meta else None)
         built = []
         for package in roots:
-            architecture = 'arm64' if package in ('erhai-kernel', 'erhai-device', 'erhai-display-power', 'erhai-settings', 'erhai-snap-graphics', image_package) else 'all'
+            architecture = 'arm64' if package in ('erhai-kernel', 'erhai-device', 'erhai-settings', 'erhai-snap-graphics', image_package) else 'all'
             write_control(roots[package], package, version, controls[package])
             built.append(pack(roots[package], package, version, architecture, out_dir, epoch))
 
