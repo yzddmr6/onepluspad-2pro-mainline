@@ -63,6 +63,7 @@ class RootFsck(unittest.TestCase):
 WATCHDOG_PID=999999
 find_partlabel() { echo /dev/test-root; }
 kill() { echo STOP_TIMER >> "$COMMANDS"; }
+arm_recovery() { echo ARM_TIMER >> "$COMMANDS"; }
 wait() { return 0; }
 mkdir() { return 0; }
 mount() { echo "MOUNT $*" >> "$COMMANDS"; }
@@ -109,7 +110,9 @@ storage_abort() { echo ABORT >> "$COMMANDS"; }
                         if not oneplus.exists():
                             self.assertEqual(commands[-1], 'ABORT')
                     if oneplus.exists():
+                        # No timer while preen runs; bounded again once it returns.
                         self.assertLess(commands.index('STOP_TIMER'), checked)
+                        self.assertGreater(commands.index('ARM_TIMER'), checked)
                     else:
                         self.assertTrue(any(line.startswith('BB umount ') for line in commands[:checked]))
 

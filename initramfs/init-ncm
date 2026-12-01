@@ -57,19 +57,23 @@ echo "WATCHDOG_ARMED=$WATCHDOG_SECONDS" > /run/evidence/watchdog-armed.txt
 # Bounded self-recovery with observable stages: armed marker above, fired
 # marker before the reboot attempt, sysrq fallback if reboot -f returns.
 # The PID travels so a switch_root hand-off can disarm it (systemd installs
-# its own session-expiry timer before taking over).
+# its own session-expiry timer before taking over). Whoever disarms it clears
+# WATCHDOG_PID; init re-arms it before waiting in the evidence loop.
 # The timer sleeps in the background and the subshell waits on it, so a
 # SIGTERM from the hand-off ends the subshell at once; a foreground sleep
 # would only be reaped after it expired and the reboot would still run.
-( timer_pid=
-  trap 'kill "$timer_pid" 2>/dev/null; wait "$timer_pid" 2>/dev/null; exit 0' TERM
-  sleep "$WATCHDOG_SECONDS" &
-  timer_pid=$!
-  wait "$timer_pid"
-  echo "WATCHDOG_FIRED uptime=$(cat /proc/uptime)" > /run/evidence/watchdog.txt
-  timeout -k 1 5 sync; reboot -f -n
-  sleep 15; echo s > /proc/sysrq-trigger; echo b > /proc/sysrq-trigger ) &
-WATCHDOG_PID=$!
+arm_recovery() {
+	( timer_pid=
+	  trap 'kill "$timer_pid" 2>/dev/null; wait "$timer_pid" 2>/dev/null; exit 0' TERM
+	  sleep "$WATCHDOG_SECONDS" &
+	  timer_pid=$!
+	  wait "$timer_pid"
+	  echo "WATCHDOG_FIRED uptime=$(cat /proc/uptime)" > /run/evidence/watchdog.txt
+	  timeout -k 1 5 sync; reboot -f -n
+	  sleep 15; echo s > /proc/sysrq-trigger; echo b > /proc/sysrq-trigger ) &
+	WATCHDOG_PID=$!
+}
+arm_recovery
 echo "erhai: initramfs running; recovery timer armed" > /dev/console
 
 # Resolve PARTLABEL=<name> to a block device. The initramfs has no blkid and
@@ -156,6 +160,7 @@ EOF
 		echo "TEST_SESSION_ARMED=$SESSION_SECONDS" >> "$1"
 	fi
 	kill "$WATCHDOG_PID" 2>/dev/null
+	WATCHDOG_PID=
 	kill "$HEARTBEAT_PID" 2>/dev/null
 	for p in $(pidof udhcpd dd 2>/dev/null); do kill "$p" 2>/dev/null; done
 	echo "SWITCHROOT systemd $(cat /proc/uptime)" >> "$1"
@@ -431,9 +436,11 @@ EOF
 			if [ -n "$rootdev" ]; then
 				mkdir -p /newroot
 				# Never reset a filesystem while preen is writing metadata. On
-				# failure keep this RAM environment and its log for recovery.
+				# failure keep this RAM environment and its log for the bounded
+				# window below, then restart.
 				kill "$WATCHDOG_PID" 2>/dev/null
 				wait "$WATCHDOG_PID" 2>/dev/null
+				WATCHDOG_PID=
 				if root-fsck "$rootdev" /run/evidence/root-fsck.log; then
 					mount -t ext4 -o rw "$rootdev" /newroot
 					echo "mount rc=$?"
@@ -441,6 +448,7 @@ EOF
 				else
 					echo 'Root fsck failed; read-write boot stopped. See /run/evidence/root-fsck.log in maintenance.' > /dev/console
 				fi
+				arm_recovery
 			fi
 		} > /run/evidence/root.txt 2>&1
 	fi
@@ -454,6 +462,12 @@ else
 	echo USB_SETUP_FAILURE
 	dmesg > /run/evidence/dmesg.txt
 fi
-# Keep evidence in memory until the
-# watchdog above returns the tablet to Android on its own.
+# Nothing was handed off: a failed root check or mount, a root without
+# systemd, or a hand-off that returned after disarming the timer. Keep the
+# evidence in memory for one recovery window, then restart, so a tablet
+# without the debug channel never waits here for a key press.
+if [ -z "$WATCHDOG_PID" ]; then
+	arm_recovery
+	echo "erhai: boot stopped; restarting in ${WATCHDOG_SECONDS}s" > /dev/console
+fi
 while :; do sleep 60; done
