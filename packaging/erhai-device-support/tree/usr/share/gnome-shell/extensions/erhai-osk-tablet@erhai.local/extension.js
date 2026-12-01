@@ -90,6 +90,13 @@
 // The long press on lower-case Shift that latched before (1524-1529) is
 // removed; Caps Lock is the only way to latch.
 //
+// Language menu: the stock menu (LanguageSelectionPopup, 158, opened by
+// _popupLanguageMenu, 1576) lists GNOME input sources, which are XKB layouts
+// or IBus engines only, so Fcitx5 input methods never appear. Items for them
+// are put on top and switch through org.fcitx.Fcitx.Controller1
+// (CurrentInputMethod, SetCurrentIM). With a single GNOME source its stock
+// entry switches nothing and is removed.
+//
 // Grabs: a GrabHelper modal grab (app folder dialog, panel menus) adds a
 // click gesture that calls ungrab({isUser: true}) for any tap outside the
 // grabbed actor (js/ui/grabHelper.js 154-161), although the same grab
@@ -102,12 +109,15 @@
 // keyboard closes and every editing key with the focused window are logged
 // to the journal with the prefix "erhai-osk". Typed text is never logged.
 import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 import St from 'gi://St';
 
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {getInputSourceManager} from 'resource:///org/gnome/shell/ui/status/keyboard.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {Keyboard} from 'resource:///org/gnome/shell/ui/keyboard.js';
 import {GrabHelper} from 'resource:///org/gnome/shell/ui/grabHelper.js';
@@ -156,6 +166,49 @@ function sendCombo(device, modifiers, keyval) {
     device.keyvalRelease(keyval);
     for (const modifier of [...modifiers].reverse())
         device.keyvalRelease(modifier);
+}
+
+const FCITX_METHODS = [
+    {name: 'wetypex', label: '中文（WeTypeX）'},
+    {name: 'keyboard-us', label: 'English'},
+];
+
+function callFcitx(method, params, callback = () => {}) {
+    Gio.DBus.session.call('org.fcitx.Fcitx5', '/controller',
+        'org.fcitx.Fcitx.Controller1', method, params, null,
+        Gio.DBusCallFlags.NO_AUTO_START, -1, null, (connection, result) => {
+            try {
+                callback(connection.call_finish(result).deepUnpack());
+            } catch (error) {
+                console.error(error);
+            }
+        });
+}
+
+function addFcitxItems(menu) {
+    if (!menu)
+        return;
+    if (Object.keys(getInputSourceManager().inputSources).length <= 1)
+        menu.removeAll();
+    else
+        menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem(), 0);
+    const items = FCITX_METHODS.map((method, position) => {
+        const item = new PopupMenu.PopupMenuItem(method.label);
+        item.can_focus = false;
+        item.setOrnament(PopupMenu.Ornament.NO_DOT);
+        item.connect('activate', () =>
+            callFcitx('SetCurrentIM', new GLib.Variant('(s)', [method.name])));
+        menu.addMenuItem(item, position);
+        return item;
+    });
+    let destroyed = false;
+    menu.actor.connect('destroy', () => (destroyed = true));
+    callFcitx('CurrentInputMethod', null, ([current]) => {
+        if (destroyed)
+            return;
+        FCITX_METHODS.forEach((method, i) => items[i].setOrnament(method.name === current
+            ? PopupMenu.Ornament.DOT : PopupMenu.Ornament.NO_DOT));
+    });
 }
 
 // A key that behaves like the stock keys: it consumes every press, release
@@ -307,6 +360,7 @@ export default class OskTabletExtension extends Extension {
             updateKeys: Keyboard.prototype._updateKeys,
             animateShowComplete: Keyboard.prototype._animateShowComplete,
             animateHide: Keyboard.prototype._animateHide,
+            popupLanguageMenu: Keyboard.prototype._popupLanguageMenu,
             addRowKeys: Keyboard.prototype._addRowKeys,
             setCurrentLevelLatched: Keyboard.prototype._setCurrentLevelLatched,
             updateLevelFromHints: Keyboard.prototype._updateLevelFromHints,
@@ -348,6 +402,10 @@ export default class OskTabletExtension extends Extension {
         Keyboard.prototype._setCurrentLevelLatched = function (layout, latched) {
             for (const key of layout.erhaiCapsKeys ?? [])
                 key.setLatched(latched);
+        };
+        Keyboard.prototype._popupLanguageMenu = function (...args) {
+            self._original.popupLanguageMenu.apply(this, args);
+            addFcitxItems(this._languagePopup);
         };
         Keyboard.prototype._animateShowComplete = function (...args) {
             self._original.animateShowComplete.apply(this, args);
@@ -431,6 +489,7 @@ export default class OskTabletExtension extends Extension {
         Keyboard.prototype._updateKeys = this._original.updateKeys;
         Keyboard.prototype._animateShowComplete = this._original.animateShowComplete;
         Keyboard.prototype._animateHide = this._original.animateHide;
+        Keyboard.prototype._popupLanguageMenu = this._original.popupLanguageMenu;
         Keyboard.prototype._addRowKeys = this._original.addRowKeys;
         Keyboard.prototype._updateLevelFromHints = this._original.updateLevelFromHints;
         Keyboard.prototype._setCurrentLevelLatched = this._original.setCurrentLevelLatched;
