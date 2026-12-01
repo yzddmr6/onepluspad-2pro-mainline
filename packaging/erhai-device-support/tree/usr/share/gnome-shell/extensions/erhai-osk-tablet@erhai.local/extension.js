@@ -47,6 +47,18 @@
 // entries), can be cleared together with the clipboard, and is dropped when
 // the extension is disabled; the extension does not run on the lock screen.
 //
+// Terminal layout: Keyboard._updateLayout() (1388) switches to the
+// "-extended" layouts, the only ones with arrow keys, when the content
+// purpose is TERMINAL (1413). The purpose comes from Main.inputMethod
+// (KeyboardController._onPurposeHintsChanged, 2011), i.e. text-input-v3; a
+// terminal that talks to Fcitx5 through its GTK/Qt module never reports it.
+// The terminal layout is wanted everywhere, including URL, e-mail and number
+// fields (whose purposes select the url, email, digits and number layouts at
+// 1397-1406), so _updateKeys() (1641) always passes TERMINAL.
+// _updateLayout() appends every modifier key to _modifierKeys (1539) and
+// never clears it, so after a rebuild _setModifierEnabled() (1562) touches
+// destroyed buttons; the map is emptied before each rebuild.
+//
 // Grabs: a GrabHelper modal grab (app folder dialog, panel menus) adds a
 // click gesture that calls ungrab({isUser: true}) for any tap outside the
 // grabbed actor (js/ui/grabHelper.js 154-161), although the same grab
@@ -242,8 +254,17 @@ export default class OskTabletExtension extends Extension {
             onKeyboardStateChanged: Keyboard.prototype._onKeyboardStateChanged,
             close: Keyboard.prototype.close,
             ungrab: GrabHelper.prototype.ungrab,
+            updateKeys: Keyboard.prototype._updateKeys,
         };
         const self = this;
+        // keyboard.js:1641 — _updateKeys() reads the purpose from the controller.
+        Keyboard.prototype._updateKeys = function (...args) {
+            this._modifierKeys = new Map();
+            this._updateLayout(this._keyboardController.getCurrentGroup(),
+                Clutter.InputContentPurpose.TERMINAL);
+            this._setActiveLevel('default');
+            return undefined;
+        };
         Keyboard.prototype._onKeyFocusChanged = function (...args) {
             const focus = global.stage.key_focus;
             if (focus && (Main.layoutManager.keyboardBox.contains(focus) ||
@@ -304,6 +325,7 @@ export default class OskTabletExtension extends Extension {
         Keyboard.prototype._onKeyboardStateChanged = this._original.onKeyboardStateChanged;
         Keyboard.prototype.close = this._original.close;
         GrabHelper.prototype.ungrab = this._original.ungrab;
+        Keyboard.prototype._updateKeys = this._original.updateKeys;
         this._original = null;
         this._popup?.destroy();
         this._popup = null;
