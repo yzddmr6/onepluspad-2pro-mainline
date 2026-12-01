@@ -80,7 +80,7 @@ class SwitchFailureTest(unittest.TestCase):
         self.assertEqual({p.name: p.read_bytes() for p in (self.store / 'android').iterdir()}, self.backup)
         self.assertTrue((self.store / '.switch-rollback/boot.img').exists())
 
-    def test_kernel_update_reuses_parent_lock(self):
+    def kernel_update(self, hooks=None):
         import shlex
         source = self.store.parent / 'new-kernel'
         source.mkdir()
@@ -93,13 +93,56 @@ class SwitchFailureTest(unittest.TestCase):
             for n in PARTS))
         self.wrapper('switch-under-test', 'exec sh ' + shlex.join([
             str(SWITCH), '--store', str(self.store), '--dev-dir', str(self.dev), '--slot', '_a']) + ' "$@"')
+        env = {**self.env, 'ERHAI_SWITCH_STORE': str(self.store),
+               'ERHAI_SWITCH': str(self.bin / 'switch-under-test'),
+               'ERHAI_SWITCH_UBUNTU_HOOKS': str(hooks or self.store.parent / 'no-hooks')}
         result = subprocess.run(['sh', str(SWITCH.with_name('erhai-switch-install-ubuntu-images')), str(source)],
-                                env={**self.env, 'ERHAI_SWITCH_STORE': str(self.store),
-                                     'ERHAI_SWITCH': str(self.bin / 'switch-under-test')},
-                                capture_output=True, text=True, timeout=10)
+                                env=env, capture_output=True, text=True, timeout=10)
+        return source, result
+
+    def test_kernel_update_reuses_parent_lock(self):
+        source, result = self.kernel_update()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         for name in PARTS:
             self.assertEqual((self.dev / (name + '_a')).read_bytes(), (source / (name + '.img')).read_bytes())
+
+    def hook(self, body):
+        hooks = self.store.parent / 'ubuntu-set.d'
+        hooks.mkdir()
+        hook = hooks / '50-entry'
+        hook.write_text('#!/bin/sh\nset -e\n' + body + '\n')
+        hook.chmod(0o755)
+        return hooks
+
+    def test_kernel_update_installs_a_hook_derived_boot(self):
+        # A hook replaces boot.img with its SHA256SUMS line; the store and the slot get its image.
+        hooks = self.hook('[ "$ERHAI_SWITCH_ACTIVATE" = 1 ] && [ -f "$1/kernel.json" -o -f "$1/meta.json" ]\n'
+                          '{ printf "erhai.boot=mainline derived"; head -c 4069 /dev/zero; } > "$1/boot.img"\n'
+                          'sum=$(sha256sum "$1/boot.img" | cut -d" " -f1)\n'
+                          'sed -i "s/^[0-9a-f]*  boot.img$/$sum  boot.img/" "$1/SHA256SUMS"')
+        source, result = self.kernel_update(hooks)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        derived = b'erhai.boot=mainline derived'.ljust(4096, b'\0')
+        self.assertEqual((self.store / 'ubuntu/boot.img').read_bytes(), derived)
+        self.assertEqual((self.dev / 'boot_a').read_bytes(), derived)
+        self.assertEqual((self.dev / 'vendor_boot_a').read_bytes(), (source / 'vendor_boot.img').read_bytes())
+
+    def test_failing_or_inconsistent_hook_changes_nothing(self):
+        before = {p.name: p.read_bytes() for p in (self.store / 'ubuntu').iterdir()}
+        for body in ('exit 1', 'printf changed > "$1/boot.img"'):
+            with self.subTest(hook=body):
+                hooks = self.hook(body)
+                source, result = self.kernel_update(hooks)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual({p.name: p.read_bytes() for p in (self.store / 'ubuntu').iterdir()}, before)
+                for name in PARTS:
+                    self.assertEqual((self.dev / (name + '_a')).read_bytes(),
+                                     b'erhai.boot=mainline old'.ljust(4096, b'\0'))
+                self.assertFalse((self.store / 'ubuntu.prev').exists())
+                for path in (hooks, source):
+                    for item in path.iterdir():
+                        item.unlink()
+                    path.rmdir()
 
     def test_shared_lock_refuses_a_second_writer(self):
         with (self.store / '.lock').open('w') as lock:

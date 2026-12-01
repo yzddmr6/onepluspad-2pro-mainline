@@ -16,6 +16,12 @@
 #
 # The source directory is what tools/sign-boot-triplet.py writes: the three
 # .img files with AVB hash footers, SHA256SUMS, and manifest.json.
+#
+# Another boot entry may share the slot with Ubuntu, a boot selector in front of
+# Linux for instance, and is then derived from this triplet. Its package installs
+# an executable in /usr/lib/erhai/switch/ubuntu-set.d/, called with the staged set
+# and the source before anything rotates. A hook may replace boot.img together
+# with its SHA256SUMS line and add metadata; if it fails, nothing is installed.
 
 set -u
 
@@ -23,6 +29,7 @@ PROG=erhai-switch-install-ubuntu-images
 PARTS='boot init_boot vendor_boot'
 STORE=${ERHAI_SWITCH_STORE:-/var/lib/erhai/switch}
 SWITCHER=${ERHAI_SWITCH:-erhai-switch}
+HOOKS=${ERHAI_SWITCH_UBUNTU_HOOKS:-/usr/lib/erhai/switch/ubuntu-set.d}
 ACTIVATE=1
 SOURCE=
 
@@ -34,7 +41,7 @@ while [ $# -gt 0 ]; do
 	--no-activate) ACTIVATE=0 ;;
 	--store) shift; STORE=${1:-} ;;
 	--store=*) STORE=${1#--store=} ;;
-	-h|--help) sed -n '3,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	-h|--help) sed -n '3,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	-*) die "unknown option: $1" ;;
 	*) [ -z "$SOURCE" ] || die 'only one source directory'; SOURCE=$1 ;;
 	esac
@@ -57,11 +64,14 @@ for name in $PARTS; do
 	cp "$SOURCE/$name.img" "$staging/$name.img" || die "cannot copy $name.img"
 done
 cp "$SOURCE/SHA256SUMS" "$staging/SHA256SUMS" || die 'cannot copy SHA256SUMS'
-for name in $PARTS; do
-	want=$(sed -n "s/^\([0-9a-f]\{64\}\)  *$name\.img\$/\1/p" "$staging/SHA256SUMS" | head -n 1)
-	[ -n "$want" ] && [ "$(sha256sum "$staging/$name.img" | cut -d' ' -f1)" = "$want" ] ||
-		die "$name.img is missing or corrupt"
-done
+verify_staging() {
+	for name in $PARTS; do
+		want=$(sed -n "s/^\([0-9a-f]\{64\}\)  *$name\.img\$/\1/p" "$staging/SHA256SUMS" | head -n 1)
+		[ -n "$want" ] && [ "$(sha256sum "$staging/$name.img" | cut -d' ' -f1)" = "$want" ] ||
+			die "$name.img is missing or corrupt${1:+ after $1}"
+	done
+}
+verify_staging
 [ -f "$SOURCE/manifest.json" ] && cp "$SOURCE/manifest.json" "$staging/manifest.json"
 # Keep immutable kernel/package identity separate from installation metadata.
 # A rollback source may itself be a previously archived store directory.
@@ -78,6 +88,13 @@ fi
 		"$(date -u '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || echo unknown)"
 	printf '}\n'
 } > "$staging/meta.json"
+for hook in "$HOOKS"/*; do
+	[ -f "$hook" ] && [ -x "$hook" ] || continue
+	# ERHAI_SWITCH_ACTIVATE=0 is an image assembly: /dev is not this tablet's.
+	ERHAI_SWITCH_ACTIVATE=$ACTIVATE "$hook" "$staging" "$SOURCE" ||
+		die "$hook could not adapt the new set; the store and the slot are unchanged"
+	verify_staging "$hook"
+done
 sync
 
 # Rotate only once the new set is complete on disk: an interrupted install
