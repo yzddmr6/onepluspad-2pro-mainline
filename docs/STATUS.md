@@ -7,6 +7,12 @@
 
 ✅ 可用 / Working · 🟡 部分支持 / Partial · ❌ 尚不支持 / Unsupported
 
+### v1.0.0
+
+内核改用与小米平板 8 Pro 共用的 linux-sm8750，GNOME Shell 和 mutter 与 8 Pro 一致。开机早期不再因启动画面的显存与固件加载冲突而偶发重启；合盖挂起按时睡下，挂起中开盖会中止挂起；熄屏改回 GNOME 标准方式并让面板断电，合盖快充后面板不再一直黑屏；SUPERVOOC 充电器快充中途复位时保持在线，合盖充电不再中途挂起。显示器占满四条通道时保留 USB 2.0，外接触摸屏的触摸落在外接显示器上，触摸拖动窗口不再导致 GNOME Shell 崩溃。蓝牙改用原厂固件和射频参数，21CE:B907 蓝牙键盘套的 Esc 和触控板拖动可用，Wi-Fi 补齐 WCN7860 的设备参数。与 Ubuntu 共用启动槽的其他入口可以跟随内核更新；首次分区可选双系统或只用 Linux，安装时一并清除 `frp`；启动停在交接前时 10 分钟后自动重启。签名源密钥包 1.2 移除 v0.11.0 及更早版本的固定版本设置，新装系统预装 GunyahVM 1.8.0。
+
+The kernel now comes from linux-sm8750, shared with the Xiaomi Pad 8 Pro, and GNOME Shell and mutter match the 8 Pro. Early boot no longer resets occasionally when firmware loading collides with the bootloader's splash memory; with the lid closed the tablet suspends on time, and opening the lid during suspend aborts it; the screen turns off through GNOME's standard path and powers the panel off, so the panel no longer stays dark after lid-closed fast charging; a SUPERVOOC charger that resets during fast charging stays online, so charging with the lid closed no longer suspends halfway. USB 2.0 stays connected when a display takes all four lanes, touches on an external touch screen land on that display, and dragging a window by touch no longer crashes GNOME Shell. Bluetooth uses the stock firmware and RF parameters, Esc and touchpad dragging work on the 21CE:B907 Bluetooth keyboard cover, and the WCN7860 gets its sibling chips' device parameters. Other boot entries that share the boot slot can follow kernel updates; first-time partitioning offers a dual boot or Linux only, installation erases `frp` too, and a boot that stops before the hand-off restarts after 10 minutes. Archive keyring 1.2 removes the exact-version pins of v0.11.0 and earlier, and fresh installations include GunyahVM 1.8.0.
+
 ### v0.12.2
 
 电源模式重做（与 8 Pro 同一套做法）：平衡模式下忙碌的处理器核心最低保持约 1.7 GHz，网页滑动和动画更跟手；性能模式优先响应；省电模式下带处理器下限的任务不再挤到两个大核上；实时线程不再被默认拉到最高频率。GunyahVM 给虚拟机线程设的处理器下限从这一版起生效，新装系统预装 GunyahVM 1.5.0。自动亮度改用 ColorOS 在这台平板上实际使用的曲线，并按 ColorOS 的背光表换算后写进背光芯片；开着自动亮度时，手动调过的亮度在注销和重启后保留。未连接时的 Wi-Fi 扫描能收到 36–64 信道，只保存了这一段 5 GHz 网络时开机也能自动连上。挂起唤醒后，扩展坞上的 USB 设备会重新识别。内核与 8 Pro 对齐：可用 WireGuard、LUKS 加密盘、SMB 共享和 binfmt_misc，能加载 Ubuntu 的 .zst 固件，`CPUQuota=` 生效，默认网络队列为 fq_codel，Yama 和 Landlock 编进内核，perf 可用，bpftrace 能用 kprobe、uprobe 和内核 tracepoint。
