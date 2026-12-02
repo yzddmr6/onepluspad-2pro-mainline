@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/yzddmr6/xiaomipad-8pro-mainline",
-  "commit": "9654edb8cb726eafec34afb77602b3e4bca56527",
+  "commit": "8daa696b37dee12ce1e04bb28c752b58ce94b8ef",
   "authority": "Sources, patches and build recipes are maintained only in the source repository. Import these files unchanged; device branding is supplied by erhai-settings.",
   "files_sha256": {
     "ubuntu/gnome-control-center/COPYING": "640d90f6ee401241ff62834d0d1b33f83049e99b8bfdfa04ed1b0a1635dde3e7",
@@ -32,6 +32,12 @@
     "ubuntu/gnome-shell/osk-null-event-actor.patch": "510452fd0d0e6b01267e898a12cf7c5f76f9e189708e8ca4bd3fe863b4dabeef",
     "ubuntu/gnome-shell/screenshield-lock-before-sleep.patch": "b601def2b7de0186f449f3aa50a8715de824a07c4a6a133e14fb0bc2f068d1f2",
     "ubuntu/gnome-shell/source.json": "ffbaa2aebd0db03183cf9655e0c5985df9596905c7025a23b536d1d1b8973a1e",
+    "ubuntu/ibus/COPYING": "fce65321fc1b57965261fc1393d8aa9945c1dc8be0d1d45245f1df438534b80e",
+    "ubuntu/ibus/SHA256SUMS": "d672931f2639058973cd8de95171027f6ed09e4d560cf11ba6e113f17d6e7dda",
+    "ubuntu/ibus/build-source.sh": "7f90f725e30fd25de503e7dd8c50ec72f816b34de798b516605df6f32f3e15cf",
+    "ubuntu/ibus/changelog-entry": "c33aba055bd785c46276e0337f2643a7e4cff8827b2a4bb12814b67204cbab2b",
+    "ubuntu/ibus/engineproxy-cancel-use-after-free.patch": "3839dabdb61a656e455b75b2113b87e7f51453086de826645e4c6ed3f1bdee1a",
+    "ubuntu/ibus/source.json": "9da395b842c5c2c6201fb520be164870667b9b4e179736970a0be1363e8f5fbf",
     "ubuntu/mutter/COPYING": "2ec957306fef70d33c518e9d7a42bec23219c21cfa02212e275b8194ea7f2650",
     "ubuntu/mutter/SHA256SUMS": "54c2408b73e6a73f6a4df4b9ae29246a783c722b81e8f6197faf92cccc90b093",
     "ubuntu/mutter/build-source.sh": "30eb939887be07e521e85ddb203149364b7085c98f9117826bed2a6e77213896",

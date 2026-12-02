@@ -1,6 +1,6 @@
 {
   "source_repository": "https://github.com/yzddmr6/xiaomipad-8pro-mainline",
-  "source_commit": "9654edb8cb726eafec34afb77602b3e4bca56527",
+  "source_commit": "8daa696b37dee12ce1e04bb28c752b58ce94b8ef",
   "packages": {
     "gnome-control-center-data": {
       "file": "gnome-control-center-data_50.3-0ubuntu0.2+piano2_all.deb",
@@ -61,6 +61,54 @@
       "version": "50.1-0ubuntu1.5+piano5",
       "architecture": "all",
       "sha256": "a3965a326a38fe6243c3a4b5d214a59dab6adf510174897676f17c9c0f140872"
+    },
+    "gir1.2-ibus-1.0": {
+      "file": "gir1.2-ibus-1.0_1.5.34~rc2-1ubuntu0.1+sm8750.1_arm64.deb",
+      "version": "1.5.34~rc2-1ubuntu0.1+sm8750.1",
+      "architecture": "arm64",
+      "sha256": "0e590461d64a8362ceaef09516f86ac0fc63c6bd3409427d0d19d873af9b6278"
+    },
+    "ibus": {
+      "file": "ibus_1.5.34~rc2-1ubuntu0.1+sm8750.1_arm64.deb",
+      "version": "1.5.34~rc2-1ubuntu0.1+sm8750.1",
+      "architecture": "arm64",
+      "sha256": "1ae2fa7bc88db2f79e5d1c190480b9c4aae2ec3dba192801c607e8989fc9ea90"
+    },
+    "ibus-data": {
+      "file": "ibus-data_1.5.34~rc2-1ubuntu0.1+sm8750.1_all.deb",
+      "version": "1.5.34~rc2-1ubuntu0.1+sm8750.1",
+      "architecture": "all",
+      "sha256": "abb1903699bf5845363a5fbcc14b0abb3776ea227b0ad9eb0da24e9a7c898322"
+    },
+    "ibus-gtk": {
+      "file": "ibus-gtk_1.5.34~rc2-1ubuntu0.1+sm8750.1_arm64.deb",
+      "version": "1.5.34~rc2-1ubuntu0.1+sm8750.1",
+      "architecture": "arm64",
+      "sha256": "e7dc012103ad18196a5b58d1e4313b3d2047a4d8b23b055d18106384ae459246"
+    },
+    "ibus-gtk3": {
+      "file": "ibus-gtk3_1.5.34~rc2-1ubuntu0.1+sm8750.1_arm64.deb",
+      "version": "1.5.34~rc2-1ubuntu0.1+sm8750.1",
+      "architecture": "arm64",
+      "sha256": "da66a54cf7a3137cf6910205e9a761f7a9e645e044e1e0ff114a08d2435a7564"
+    },
+    "ibus-gtk4": {
+      "file": "ibus-gtk4_1.5.34~rc2-1ubuntu0.1+sm8750.1_arm64.deb",
+      "version": "1.5.34~rc2-1ubuntu0.1+sm8750.1",
+      "architecture": "arm64",
+      "sha256": "a624432a924cf1bf3c23a447c99624c53c072181a03a8ab1ae8f3628cadf2615"
+    },
+    "libibus-1.0-5": {
+      "file": "libibus-1.0-5_1.5.34~rc2-1ubuntu0.1+sm8750.1_arm64.deb",
+      "version": "1.5.34~rc2-1ubuntu0.1+sm8750.1",
+      "architecture": "arm64",
+      "sha256": "87e1f145a77766550c4fbdc69cdeaa576c61527becc427cde5ed6b3b623d0dba"
+    },
+    "python3-ibus-1.0": {
+      "file": "python3-ibus-1.0_1.5.34~rc2-1ubuntu0.1+sm8750.1_all.deb",
+      "version": "1.5.34~rc2-1ubuntu0.1+sm8750.1",
+      "architecture": "all",
+      "sha256": "4e3d89b516ec2a1873a85e2f8cb53a9566ba730e5d8757e68ed5d2c04297d4fe"
     }
   }
 }
