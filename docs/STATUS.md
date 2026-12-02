@@ -9,9 +9,9 @@
 
 ### v1.0.1
 
-接电脑 USB 口等低功率电源时，充电不再在约 4.7 小时后停住；单次充电沿用原厂的总时长上限。被系统强杀或退出时被信号打断的 GPU 程序，不再留下要到重启才释放的图形缓冲区和共享内存。开发模式的 USB 连接按平板实际取用的电流声明功耗。
+接电脑 USB 口等低功率电源时，充电不再在数小时后停住；单次充电沿用原厂的总时长上限。被系统强杀或退出时被信号打断的 GPU 程序，不再留下要到重启才释放的图形缓冲区和共享内存。开发模式的 USB 连接按平板实际取用的电流声明功耗。
 
-On a computer's USB port or another low-power source, charging no longer stops after about 4.7 hours; a single charge keeps the stock limit on its total duration. GPU applications that the system kills, or whose exit is interrupted by a signal, no longer leave graphics buffers and shared memory that stay allocated until a restart. The developer mode USB connection declares the current the tablet actually draws.
+On a computer's USB port or another low-power source, charging no longer stops after a few hours; a single charge keeps the stock limit on its total duration. GPU applications that the system kills, or whose exit is interrupted by a signal, no longer leave graphics buffers and shared memory that stay allocated until a restart. The developer mode USB connection declares the current the tablet actually draws.
 
 ### v1.0.0
 
