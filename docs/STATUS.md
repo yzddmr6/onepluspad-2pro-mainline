@@ -7,6 +7,12 @@
 
 ✅ 可用 / Working · 🟡 部分支持 / Partial · ❌ 尚不支持 / Unsupported
 
+### v1.0.1
+
+接电脑 USB 口等低功率电源时，充电不再在约 4.7 小时后停住；单次充电沿用原厂的总时长上限。被系统强杀或退出时被信号打断的 GPU 程序，不再留下要到重启才释放的图形缓冲区和共享内存。开发模式的 USB 连接按平板实际取用的电流声明功耗。
+
+On a computer's USB port or another low-power source, charging no longer stops after about 4.7 hours; a single charge keeps the stock limit on its total duration. GPU applications that the system kills, or whose exit is interrupted by a signal, no longer leave graphics buffers and shared memory that stay allocated until a restart. The developer mode USB connection declares the current the tablet actually draws.
+
 ### v1.0.0
 
 内核改用与小米平板 8 Pro 共用的 linux-sm8750，GNOME Shell 和 mutter 与 8 Pro 一致。按原厂为启动画面保留显存，消除开机偶发重启的一个原因；合盖挂起按时睡下，挂起中开盖会中止挂起；熄屏改回 GNOME 标准方式并让面板断电，合盖快充后面板不再一直黑屏；SUPERVOOC 充电器快充中途复位时保持在线，合盖充电不再中途挂起。显示器占满四条通道时保留 USB 2.0，外接触摸屏的触摸落在外接显示器上，触摸拖动窗口不再导致 GNOME Shell 崩溃。蓝牙改用原厂固件和射频参数，21CE:B907 蓝牙键盘套的 Esc 和触控板拖动可用，Wi-Fi 补齐 WCN7860 的设备参数。与 Ubuntu 共用启动槽的其他入口可以跟随内核更新；首次分区可选双系统或只用 Linux，安装时一并清除 `frp`；启动停在交接前时 10 分钟后自动重启。签名源密钥包 1.2 移除 v0.11.0 及更早版本的固定版本设置，新装系统预装 GunyahVM 1.8.0。
