@@ -12,7 +12,9 @@ echo erhai-diag >"$g/strings/0x409/serialnumber"
 echo 'erhai Linux development' >"$g/strings/0x409/manufacturer"
 echo 'RAM diagnostic console' >"$g/strings/0x409/product"
 echo 'ACM diagnostic console' >"$g/configs/c.1/strings/0x409/configuration"
-echo 100 >"$g/configs/c.1/MaxPower"
+# The tablet charges from this port; composite.c reports 500 mA on high
+# speed and 896 mA on SuperSpeed (the USB 2.0 and 3.x limits).
+echo 900 >"$g/configs/c.1/MaxPower"
 mkdir "$g/functions/acm.GS0"
 ln -s "$g/functions/acm.GS0" "$g/configs/c.1/acm.GS0"
 udc=
