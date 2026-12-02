@@ -154,7 +154,7 @@ systemd, the initramfs installs it into the RAM overlay with the root's own
 dpkg, so the published root filesystem and installed systems stay without it.
 
 For a temporary kernel using an already installed root, use the persistent
-profile with an explicit `erhai.session=90` (valid range 60–3600 seconds).
+profile with an explicit `erhai.session=90` (valid range 60–86400 seconds).
 The initramfs places an expiry service only in the new root's `/run`; once
 userspace starts, it returns the tablet to the bootloader after that bound.
 Normal persistent boots omit this parameter and do not expire. The runtime
