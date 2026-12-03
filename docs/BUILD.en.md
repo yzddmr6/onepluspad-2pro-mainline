@@ -11,7 +11,7 @@ Before using a resulting image, read the [installation and recovery notes](FLASH
 
 Use a Linux build host. Kernel builds need Git, Python 3, GNU make, a GNU
 AArch64 cross compiler, binutils, bc, bison, flex, OpenSSL and ELF development
-headers, and kmod. ccache is optional. Audio topology builds additionally need
+headers, pahole (generates the BTF type information), and kmod. ccache is optional. Audio topology builds additionally need
 m4 and alsa-utils; each graphics/sensor build has its own pinned dependencies.
 
 The kernel checkout must contain the project commit recorded in

@@ -9,7 +9,7 @@
 ## 主机与源码
 
 使用 Linux 主机，准备 Git、Python 3、GNU make、AArch64 GCC/binutils、bc、bison、flex、
-OpenSSL/ELF 开发头文件与 kmod；ccache 可选。音频构建另需 m4 和 alsa-utils。
+OpenSSL/ELF 开发头文件、pahole（生成 BTF 类型信息）与 kmod；ccache 可选。音频构建另需 m4 和 alsa-utils。
 内核版本、配置位置和工具输入见 [kernel/source.json](../kernel/source.json)。
 
 使用 Git 获取源码，保留构建记录所需的提交身份：

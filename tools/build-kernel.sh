@@ -57,6 +57,12 @@ git -C "$src" merge-base --is-ancestor "refs/tags/$base" "$head" || {
 	echo 'Commit or snapshot tracked kernel changes before building.' >&2
 	exit 1
 }
+# The desktop configuration generates BTF type information from DWARF, which
+# needs pahole; without it Kconfig silently drops CONFIG_DEBUG_INFO_BTF.
+pahole_version=$(pahole --version 2>/dev/null) || {
+	echo 'pahole is required (Ubuntu package pahole): the kernel configuration generates BTF.' >&2
+	exit 1
+}
 export ARCH=arm64 CROSS_COMPILE="$cross"
 export KBUILD_BUILD_USER=yzddmr6 KBUILD_BUILD_HOST=onepluspad-2pro-mainline KBUILD_BUILD_VERSION=1-yzddmr6
 export KBUILD_BUILD_TIMESTAMP
@@ -102,7 +108,7 @@ for fragment in "${fragments[@]}"; do
 	done <"$fragment"
 done
 
-printf 'Building %s with %s (%s jobs)\n' "$head" "$toolchain" "$jobs"
+printf 'Building %s with %s, pahole %s (%s jobs)\n' "$head" "$toolchain" "$pahole_version" "$jobs"
 # Each source/configuration/compiler combination needs a distinct module ABI
 # directory. Package upgrades must never replace modules for a running kernel
 # with a different build that happens to use the same local version string.
