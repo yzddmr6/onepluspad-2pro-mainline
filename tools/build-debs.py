@@ -1070,6 +1070,11 @@ def source_date_epoch(kernel_out=None):
 
 def pack(root, package, version, architecture, out_dir, epoch):
     target = out_dir / f'{package}_{version}_{architecture}.deb'
+    # Directories and executables ship 0755, other files 0644, whatever the
+    # build host's umask was.
+    for path in (root, *root.rglob('*')):
+        if not path.is_symlink():
+            path.chmod(0o755 if path.is_dir() or path.stat().st_mode & 0o111 else 0o644)
     run(['dpkg-deb', '--root-owner-group', '--build', str(root), str(target)],
         env=dict(os.environ, SOURCE_DATE_EPOCH=epoch))
     return target
