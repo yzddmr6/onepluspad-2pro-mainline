@@ -130,6 +130,9 @@ https://github.com/wengxt/gnome-shell-extension-kimpanel at
 b1e7718f445666cbe4e19ead8422f316e8cb3e39 (Weng Xuetian and contributors,
 GPL-2.0-or-later; COPYING is installed beside it), laid out as its CMake
 install does.
+The tablet on-screen keyboard extension (osk-tablet@tablet-linux,
+GPL-2.0-or-later) is Ethan13322836698's contribution in PR #35; its commits
+are imported with their authorship.
 
 Host Mesa packages and release transactions
 ------------------------------------------

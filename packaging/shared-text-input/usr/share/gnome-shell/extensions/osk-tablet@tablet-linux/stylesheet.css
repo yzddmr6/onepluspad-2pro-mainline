@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-.erhai-osk-edit-bar {
+.tablet-osk-edit-bar {
     spacing: 4px;
     height: 40pt;
     padding: 0 0 4px 0;
@@ -21,12 +21,6 @@
     font-size: 18pt;
 }
 
-.erhai-osk-edit-key {
+.tablet-osk-edit-key {
     min-height: 2em;
-}
-
-.erhai-osk-composing {
-    padding: 0 12px;
-    color: #9a9996;
-    font-size: 14pt;
 }

@@ -14,7 +14,7 @@
 // Suggestion row: the keyboard height is fixed, so an extra row shrinks every
 // key. The word-suggestion row (Suggestions, 121) and the editing row share one
 // slot of the same height (stylesheet.css): the editing row while there are no
-// words, the words in its place while composing, spread over the whole width.
+// words, the words in its place while there are, spread over the whole width.
 //
 // Held keys: a key with a keyval (the arrows of the stock layouts) sends
 // press and release together when the finger lifts (Key._release, 312), so
@@ -26,15 +26,17 @@
 // level change, so tapping Shift after a latched Ctrl drops the Ctrl. The
 // latched modifiers are kept across level changes within one layout.
 //
-// Hardware-keyboard input: with an input-method focus
-// KeyboardController.commit() (2065) hands the typed text straight to the
-// application or feeds it to IBus as virtual keys, so an input method inside
-// the application (Fcitx5 through its GTK/Qt module) never sees a key and the
-// input method's own candidate window does not appear. Characters that map
-// to keyvals are always sent as key presses through the keyboard's virtual
-// device, exactly as a hardware keyboard sends them, so whichever input
-// method the user runs handles them as it handles the physical keyboard.
-// Characters without a keyval (emoji) keep the stock commit.
+// Input method: with an input-method focus KeyboardController.commit() (2063)
+// hands the typed text straight to the application unless the GNOME input
+// source is an IBus engine, so an input method that is not a GNOME input
+// source (Fcitx 5, which serves the IBus protocol in IBus's place) never sees
+// a key. Each character is offered to the running input method as a key
+// (InputMethod.handleVirtualKey, js/misc/inputMethod.js 375), as the stock
+// code does for IBus sources; what the input method does not take goes
+// through the stock commit. Key presses on the virtual device are not used for
+// this: Mutter drops a keyval that has no key in the current layout, so £, é
+// or ü from the extended keys would be lost. Without an input-method focus or
+// with modifiers held, the stock commit sends key presses as before.
 //
 // Editing row: Esc, Tab, select all, cut, copy, paste and a clipboard
 // history. Keys act on release and stop every press, release and touch
@@ -52,10 +54,10 @@
 // "-extended" layouts, the only ones with arrow keys, when the content
 // purpose is TERMINAL (1413). The purpose comes from Main.inputMethod
 // (KeyboardController._onPurposeHintsChanged, 2011), i.e. text-input-v3; a
-// terminal that talks to Fcitx5 through its GTK/Qt module never reports it.
-// The terminal layout is wanted everywhere, including URL, e-mail and number
-// fields (whose purposes select the url, email, digits and number layouts at
-// 1397-1406), so _updateKeys() (1641) always passes TERMINAL.
+// terminal that talks to an input method through its GTK/Qt module never
+// reports it. Text fields therefore get the terminal layout, except fields
+// whose purpose has its own keyboard: digits, number, phone, e-mail and URL
+// keep the stock layouts (1397-1406), and a PIN field gets the digits one.
 // _updateLayout() appends every modifier key to _modifierKeys (1539) and
 // never clears it, so after a rebuild _setModifierEnabled() (1562) touches
 // destroyed buttons; the map is emptied before each rebuild.
@@ -71,7 +73,8 @@
 // tracking ends when the hide animation starts (_animateHide, 1797), because
 // a struts actor stays a strut while hidden (layout.js:873).
 //
-// Candidates: see kimpanel.js.
+// Candidates: the input method's candidate window is drawn by the kimpanel
+// system extension, the same one the hardware keyboard uses.
 //
 // Stuck highlight in modal dialogs (password prompts): the keyboard gets its
 // events through KeyboardManager.maybeHandleEvent() (1153), which needs an
@@ -95,10 +98,11 @@
 //
 // Language menu: the stock menu (LanguageSelectionPopup, 158, opened by
 // _popupLanguageMenu, 1576) lists GNOME input sources, which are XKB layouts
-// or IBus engines only, so Fcitx5 input methods never appear. Items for them
-// are put on top and switch through org.fcitx.Fcitx.Controller1
-// (CurrentInputMethod, SetCurrentIM). With a single GNOME source its stock
-// entry switches nothing and is removed.
+// or IBus engines only, so Fcitx 5 input methods never appear. When Fcitx 5
+// runs, the input methods of its current group are read from
+// org.fcitx.Fcitx.Controller1 (CurrentInputMethodGroup, InputMethodGroupInfo,
+// AvailableInputMethods), put on top of the stock entries and switched with
+// SetCurrentIM. The stock entries stay as they are.
 //
 // Grabs: a GrabHelper modal grab (app folder dialog, panel menus) adds a
 // click gesture that calls ungrab({isUser: true}) for any tap outside the
@@ -108,9 +112,8 @@
 // (appDisplay.js 2872). A user ungrab caused by a press or tap inside the
 // visible keyboard is ignored.
 //
-// Diagnostics: until the device behaviour is understood, every way the
-// keyboard closes and every editing key with the focused window are logged
-// to the journal with the prefix "erhai-osk". Typed text is never logged.
+// Clipboard history: text offered with the x-kde-passwordManagerHint type set
+// to "secret" (password managers such as KeePassXC) is not recorded.
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -124,8 +127,6 @@ import {getInputSourceManager} from 'resource:///org/gnome/shell/ui/status/keybo
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {Keyboard} from 'resource:///org/gnome/shell/ui/keyboard.js';
 import {GrabHelper} from 'resource:///org/gnome/shell/ui/grabHelper.js';
-
-import {CandidatePanel} from './kimpanel.js';
 
 // Larger than any real width:height, so AspectContainer never narrows the box.
 const FILL_RATIO = 1e6;
@@ -164,6 +165,17 @@ function focusIsTerminal() {
     return windowNames(window).some(name => TERMINAL_PATTERN.test(name));
 }
 
+// Fields whose purpose has its own stock keyboard keep it; a PIN field gets
+// the digits keyboard; every other field gets the terminal (arrow keys) one.
+function layoutPurpose(purpose) {
+    const Purpose = Clutter.InputContentPurpose;
+    if (purpose === Purpose.PIN)
+        return Purpose.DIGITS;
+    if ([Purpose.DIGITS, Purpose.NUMBER, Purpose.PHONE, Purpose.EMAIL, Purpose.URL].includes(purpose))
+        return purpose;
+    return Purpose.TERMINAL;
+}
+
 function sendCombo(device, modifiers, keyval) {
     for (const modifier of modifiers)
         device.keyvalPress(modifier);
@@ -173,46 +185,48 @@ function sendCombo(device, modifiers, keyval) {
         device.keyvalRelease(modifier);
 }
 
-const FCITX_METHODS = [
-    {name: 'wetypex', label: '中文（WeTypeX）'},
-    {name: 'keyboard-us', label: 'English'},
-];
+const PASSWORD_HINT = 'x-kde-passwordManagerHint';
 
-function callFcitx(method, params, callback = () => {}) {
+function callFcitx(method, params, callback) {
     Gio.DBus.session.call('org.fcitx.Fcitx5', '/controller',
         'org.fcitx.Fcitx.Controller1', method, params, null,
         Gio.DBusCallFlags.NO_AUTO_START, -1, null, (connection, result) => {
+            let value;
             try {
-                callback(connection.call_finish(result).deepUnpack());
-            } catch (error) {
-                console.error(error);
+                value = connection.call_finish(result).deepUnpack();
+            } catch {
+                return; // Fcitx 5 is not running
             }
+            callback(value);
         });
 }
 
+// The input methods of Fcitx 5's current group, on top of the stock entries.
 function addFcitxItems(menu) {
     if (!menu)
         return;
-    if (Object.keys(getInputSourceManager().inputSources).length <= 1)
-        menu.removeAll();
-    else
-        menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem(), 0);
-    const items = FCITX_METHODS.map((method, position) => {
-        const item = new PopupMenu.PopupMenuItem(method.label);
-        item.can_focus = false;
-        item.setOrnament(PopupMenu.Ornament.NO_DOT);
-        item.connect('activate', () =>
-            callFcitx('SetCurrentIM', new GLib.Variant('(s)', [method.name])));
-        menu.addMenuItem(item, position);
-        return item;
-    });
     let destroyed = false;
     menu.actor.connect('destroy', () => (destroyed = true));
-    callFcitx('CurrentInputMethod', null, ([current]) => {
-        if (destroyed)
-            return;
-        FCITX_METHODS.forEach((method, i) => items[i].setOrnament(method.name === current
-            ? PopupMenu.Ornament.DOT : PopupMenu.Ornament.NO_DOT));
+    callFcitx('CurrentInputMethodGroup', null, ([group]) => {
+        callFcitx('InputMethodGroupInfo', new GLib.Variant('(s)', [group]), ([, entries]) => {
+            callFcitx('AvailableInputMethods', null, ([available]) => {
+                callFcitx('CurrentInputMethod', null, ([current]) => {
+                    if (destroyed || entries.length === 0)
+                        return;
+                    const names = new Map(available.map(([id, name]) => [id, name]));
+                    menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem(), 0);
+                    entries.forEach(([id], position) => {
+                        const item = new PopupMenu.PopupMenuItem(names.get(id) || id);
+                        item.can_focus = false;
+                        item.setOrnament(id === current
+                            ? PopupMenu.Ornament.DOT : PopupMenu.Ornament.NO_DOT);
+                        item.connect('activate', () =>
+                            callFcitx('SetCurrentIM', new GLib.Variant('(s)', [id]), () => {}));
+                        menu.addMenuItem(item, position);
+                    });
+                });
+            });
+        });
     });
 }
 
@@ -221,7 +235,7 @@ function addFcitxItems(menu) {
 function makeKey(label, onActivate, styleClass = '') {
     const button = new St.Button({
         label,
-        style_class: `keyboard-key erhai-osk-edit-key ${styleClass}`,
+        style_class: `keyboard-key tablet-osk-edit-key ${styleClass}`,
         can_focus: false,
         x_expand: true,
     });
@@ -275,10 +289,10 @@ function retrack(keyboard, params) {
 }
 
 function untrackStrut(keyboard) {
-    if (!keyboard._erhaiStrut)
+    if (!keyboard._tabletStrut)
         return;
     retrack(keyboard, {affectsStruts: false});
-    keyboard._erhaiStrut = false;
+    keyboard._tabletStrut = false;
 }
 
 // Whether the event being processed is a pointer or touch event inside the
@@ -297,16 +311,6 @@ function currentEventOnKeyboard() {
     const [bx, by] = box.get_transformed_position();
     const [bw, bh] = box.get_transformed_size();
     return x >= bx && x < bx + bw && y >= by && y < by + bh;
-}
-
-function log(message) {
-    console.log(`erhai-osk: ${message}`);
-}
-
-function describe(actor) {
-    if (!actor)
-        return 'none';
-    return `${actor.constructor?.name ?? 'actor'}${actor.style_class ? `.${actor.style_class}` : ''}`;
 }
 
 // Same outside-touch handling as the shell's LanguageSelectionPopup (158):
@@ -359,8 +363,6 @@ export default class OskTabletExtension extends Extension {
             setActiveLevel: Keyboard.prototype._setActiveLevel,
             relayout: Keyboard.prototype._relayout,
             onKeyFocusChanged: Keyboard.prototype._onKeyFocusChanged,
-            onKeyboardStateChanged: Keyboard.prototype._onKeyboardStateChanged,
-            close: Keyboard.prototype.close,
             ungrab: GrabHelper.prototype.ungrab,
             updateKeys: Keyboard.prototype._updateKeys,
             animateShowComplete: Keyboard.prototype._animateShowComplete,
@@ -390,7 +392,7 @@ export default class OskTabletExtension extends Extension {
             self._original.addRowKeys.call(this, keys, layout, ...rest);
             delete layout.appendKey;
 
-            layout.erhaiCapsKeys ??= [];
+            layout.tabletCapsKeys ??= [];
             buttons.forEach((button, i) => {
                 const key = models[i];
                 if (key.action !== 'levelSwitch')
@@ -398,14 +400,14 @@ export default class OskTabletExtension extends Extension {
                 if (key.iconName === 'osk-shift-symbolic') {
                     GObject.signal_handlers_disconnect_matched(button, {signalId: 'long-press'});
                 } else if (key.iconName === 'osk-caps-lock-symbolic') {
-                    layout.erhaiCapsKeys.push(button);
+                    layout.tabletCapsKeys.push(button);
                     // Runs after the stock handler, which switched the level.
                     button.connect('released', () => this._setLatched(key.level === 'shift'));
                 }
             });
         };
         Keyboard.prototype._setCurrentLevelLatched = function (layout, latched) {
-            for (const key of layout.erhaiCapsKeys ?? [])
+            for (const key of layout.tabletCapsKeys ?? [])
                 key.setLatched(latched);
         };
         Keyboard.prototype._popupLanguageMenu = function (...args) {
@@ -414,9 +416,9 @@ export default class OskTabletExtension extends Extension {
         };
         Keyboard.prototype._animateShowComplete = function (...args) {
             self._original.animateShowComplete.apply(this, args);
-            if (!this._erhaiStrut) {
+            if (!this._tabletStrut) {
                 retrack(this, {affectsStruts: true});
-                this._erhaiStrut = true;
+                this._tabletStrut = true;
             }
         };
         Keyboard.prototype._animateHide = function (...args) {
@@ -427,35 +429,21 @@ export default class OskTabletExtension extends Extension {
         Keyboard.prototype._updateKeys = function (...args) {
             this._modifierKeys = new Map();
             this._updateLayout(this._keyboardController.getCurrentGroup(),
-                Clutter.InputContentPurpose.TERMINAL);
+                layoutPurpose(this._keyboardController.purpose));
             this._setActiveLevel('default');
             return undefined;
         };
         Keyboard.prototype._onKeyFocusChanged = function (...args) {
             const focus = global.stage.key_focus;
             if (focus && (Main.layoutManager.keyboardBox.contains(focus) ||
-                          self._popup?.actor.contains(focus))) {
-                log(`key focus inside the keyboard (${describe(focus)}); keeping it open`);
+                          self._popup?.actor.contains(focus)))
                 return undefined;
-            }
-            log(`key focus changed to ${describe(focus)}`);
             return self._original.onKeyFocusChanged.apply(this, args);
         };
-        Keyboard.prototype._onKeyboardStateChanged = function (controller, state, ...rest) {
-            log(`input panel state from the application: ${state}`);
-            return self._original.onKeyboardStateChanged.call(this, controller, state, ...rest);
-        };
         GrabHelper.prototype.ungrab = function (params, ...rest) {
-            if (params?.isUser && currentEventOnKeyboard()) {
-                log('tap on the keyboard; keeping the grab (folder dialog or menu) open');
+            if (params?.isUser && currentEventOnKeyboard())
                 return undefined;
-            }
             return self._original.ungrab.call(this, params, ...rest);
-        };
-        Keyboard.prototype.close = function (...args) {
-            const caller = new Error().stack.split('\n').slice(1, 4).map(l => l.trim()).join(' <- ');
-            log(`close(${args.join(', ')}) from ${caller}`);
-            return self._original.close.apply(this, args);
         };
         Keyboard.prototype._setActiveLevel = function (...args) {
             const kept = this._modifiers ? [...this._modifiers] : [];
@@ -482,44 +470,43 @@ export default class OskTabletExtension extends Extension {
             }, this);
 
         rebuildKeyboard();
-        this._candidates = new CandidatePanel();
     }
 
+    // Everything enable() changed is put back even if one step throws, so a
+    // failure here never leaves the shell's keyboard patched.
     disable() {
-        Keyboard.prototype._setActiveLevel = this._original.setActiveLevel;
-        Keyboard.prototype._relayout = this._original.relayout;
-        Keyboard.prototype._onKeyFocusChanged = this._original.onKeyFocusChanged;
-        Keyboard.prototype._onKeyboardStateChanged = this._original.onKeyboardStateChanged;
-        Keyboard.prototype.close = this._original.close;
-        GrabHelper.prototype.ungrab = this._original.ungrab;
-        Keyboard.prototype._updateKeys = this._original.updateKeys;
-        Keyboard.prototype._animateShowComplete = this._original.animateShowComplete;
-        Keyboard.prototype._animateHide = this._original.animateHide;
-        Keyboard.prototype._popupLanguageMenu = this._original.popupLanguageMenu;
-        Keyboard.prototype._addRowKeys = this._original.addRowKeys;
-        Keyboard.prototype._updateLevelFromHints = this._original.updateLevelFromHints;
-        Keyboard.prototype._setCurrentLevelLatched = this._original.setCurrentLevelLatched;
-        if (Main.keyboard._keyboard)
-            untrackStrut(Main.keyboard._keyboard);
-        this._original = null;
-        this._candidates.destroy();
-        this._candidates = null;
-        this._popup?.destroy();
-        this._popup = null;
-        if (this._keyClass) {
-            Object.assign(this._keyClass.prototype, this._keyOriginal);
-            this._keyClass = null;
-            this._keyOriginal = null;
+        try {
+            if (Main.keyboard._keyboard)
+                untrackStrut(Main.keyboard._keyboard);
+            this._popup?.destroy();
+        } finally {
+            this._popup = null;
+            Keyboard.prototype._setActiveLevel = this._original.setActiveLevel;
+            Keyboard.prototype._relayout = this._original.relayout;
+            Keyboard.prototype._onKeyFocusChanged = this._original.onKeyFocusChanged;
+            GrabHelper.prototype.ungrab = this._original.ungrab;
+            Keyboard.prototype._updateKeys = this._original.updateKeys;
+            Keyboard.prototype._animateShowComplete = this._original.animateShowComplete;
+            Keyboard.prototype._animateHide = this._original.animateHide;
+            Keyboard.prototype._popupLanguageMenu = this._original.popupLanguageMenu;
+            Keyboard.prototype._addRowKeys = this._original.addRowKeys;
+            Keyboard.prototype._updateLevelFromHints = this._original.updateLevelFromHints;
+            Keyboard.prototype._setCurrentLevelLatched = this._original.setCurrentLevelLatched;
+            this._original = null;
+            if (this._keyClass) {
+                Object.assign(this._keyClass.prototype, this._keyOriginal);
+                this._keyClass = null;
+                this._keyOriginal = null;
+            }
+            if (this._controllerClass) {
+                this._controllerClass.prototype.commit = this._controllerCommit;
+                this._controllerClass = null;
+                this._controllerCommit = null;
+            }
+            global.display.get_selection().disconnectObject(this);
+            this._history = null;
+            rebuildKeyboard();
         }
-        if (this._controllerClass) {
-            this._controllerClass.prototype.commit = this._controllerCommit;
-            this._controllerClass = null;
-            this._controllerCommit = null;
-        }
-        global.display.get_selection().disconnectObject(this);
-        this._history = null;
-
-        rebuildKeyboard();
     }
 
     _fill(keyboard) {
@@ -539,19 +526,17 @@ export default class OskTabletExtension extends Extension {
         this._controllerClass = instance.constructor;
         this._controllerCommit = proto.commit;
         const original = this._controllerCommit;
-        proto.commit = function (str, modifiers) {
-            const keyvals = this._getKeyvalsFromString(str);
-            if (keyvals.length === 0)
+        proto.commit = async function (str, modifiers) {
+            if (!Main.inputMethod.currentFocus || modifiers?.size > 0)
                 return original.call(this, str, modifiers);
-            if (modifiers)
-                this._forwardModifiers(modifiers, Clutter.EventType.KEY_PRESS);
-            for (const keyval of keyvals) {
-                this.keyvalPress(keyval);
-                this.keyvalRelease(keyval);
+            for (const character of str) {
+                const [keyval] = this._getKeyvalsFromString(character);
+                /* eslint-disable no-await-in-loop */
+                if (!keyval || !await Main.inputMethod.handleVirtualKey(keyval))
+                    await original.call(this, character, modifiers);
+                /* eslint-enable no-await-in-loop */
             }
-            if (modifiers)
-                this._forwardModifiers(modifiers, Clutter.EventType.KEY_RELEASE);
-            return Promise.resolve();
+            return undefined;
         };
     }
 
@@ -576,14 +561,14 @@ export default class OskTabletExtension extends Extension {
             if (device && button === this.keyButton && this._keyval && !this._hasAction &&
                 this._extendedKeys.length === 0) {
                 device.keyvalPress(this._keyval);
-                this._erhaiHeld = device;
+                this._tabletHeld = device;
             }
             return original._press.call(this, button, ...rest);
         };
         proto._release = function (...args) {
-            if (this._erhaiHeld) {
-                this._erhaiHeld.keyvalRelease(this._keyval);
-                this._erhaiHeld = null;
+            if (this._tabletHeld) {
+                this._tabletHeld.keyvalRelease(this._keyval);
+                this._tabletHeld = null;
                 // The press already went out; skip the press+release pair.
                 this._pressed = false;
             }
@@ -591,24 +576,21 @@ export default class OskTabletExtension extends Extension {
             return original._release.apply(this, args);
         };
         proto.cancel = function (...args) {
-            if (this._erhaiHeld) {
-                this._erhaiHeld.keyvalRelease(this._keyval);
-                this._erhaiHeld = null;
+            if (this._tabletHeld) {
+                this._tabletHeld.keyvalRelease(this._keyval);
+                this._tabletHeld = null;
             }
             return original.cancel.apply(this, args);
         };
     }
 
     _attach(keyboard) {
-        if (keyboard._erhaiEditBar || !keyboard._aspectContainer)
+        if (keyboard._tabletEditBar || !keyboard._aspectContainer)
             return;
 
-        const bar = new St.BoxLayout({style_class: 'erhai-osk-edit-bar', x_expand: true});
+        const bar = new St.BoxLayout({style_class: 'tablet-osk-edit-bar', x_expand: true});
         for (const spec of EDIT_KEYS) {
             const key = makeKey(spec.label, () => {
-                const window = global.display.focus_window;
-                log(`edit key ${spec.label}; focus window ${window ? windowNames(window).join(' / ') : 'none'}` +
-                    `; terminal ${focusIsTerminal()}`);
                 if (spec.history)
                     this._showHistory(key);
                 else
@@ -617,7 +599,7 @@ export default class OskTabletExtension extends Extension {
             bar.add_child(key);
         }
         keyboard.insert_child_below(bar, keyboard._aspectContainer);
-        keyboard._erhaiEditBar = bar;
+        keyboard._tabletEditBar = bar;
 
         const suggestions = keyboard._suggestions;
         if (suggestions) {
@@ -667,10 +649,21 @@ export default class OskTabletExtension extends Extension {
     }
 
     _recordClipboard() {
-        St.Clipboard.get_default().get_text(St.ClipboardType.CLIPBOARD, (clipboard, text) => {
+        const clipboard = St.Clipboard.get_default();
+        const type = St.ClipboardType.CLIPBOARD;
+        const record = () => clipboard.get_text(type, (_clipboard, text) => {
             if (!this._history || !text)
                 return;
             this._history = [text, ...this._history.filter(t => t !== text)].slice(0, HISTORY_SIZE);
+        });
+        if (!clipboard.get_mimetypes(type).includes(PASSWORD_HINT)) {
+            record();
+            return;
+        }
+        clipboard.get_content(type, PASSWORD_HINT, (_clipboard, bytes) => {
+            const hint = bytes ? new TextDecoder().decode(bytes.get_data() ?? new Uint8Array()) : '';
+            if (hint.trim() !== 'secret')
+                record();
         });
     }
 
