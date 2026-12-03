@@ -16,6 +16,7 @@
         "snapd-search-provider@canonical.com",
         "web-search-provider@ubuntu.com",
         "charge-indicator@tablet-linux",
-        "erhai-torch@erhai.local"
+        "erhai-torch@erhai.local",
+        "kimpanel@kde.org"
     ]
 }
