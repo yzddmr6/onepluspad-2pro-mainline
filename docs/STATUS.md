@@ -7,6 +7,12 @@
 
 ✅ 可用 / Working · 🟡 部分支持 / Partial · ❌ 尚不支持 / Unsupported
 
+### v1.0.2
+
+手写笔充电芯片按原厂顺序上电，部分平板上吸附的手写笔不能充电、不能连接的问题修复；USB 3 设备反插时不再降到 USB 2 速度；键盘保护套触控板按住拖动不再被打断。装了 fcitx5 系输入法后登录即由 fcitx5 接管，候选框跟随光标、可触摸点选；IBus 快速切换输入法时不再崩溃；新增默认关闭的平板布局屏幕键盘扩展。Wi-Fi 固件崩溃后的恢复让芯片真正断电再上电；外接显示器链路训练失败后不再整机重启，扩展坞跨睡眠后 USB 3 不再停在 USB 2 速度；“暂停电池充电”开关只反映用户设置；GPU 休眠时打开 GL 或 Vulkan 程序不再整屏卡约 1 秒；内核配置向 Ubuntu 默认内核看齐（BTF、跟踪、MGLRU、fscrypt 硬件加密等）。
+
+The pen charger chip is powered up in the stock order, which fixes a magnetically attached pen that could not charge or connect on some tablets; USB 3 devices plugged in the other way round no longer fall back to USB 2 speed, and press-and-drag on the keyboard cover touchpad is no longer interrupted. With an fcitx5-based input method installed, fcitx5 takes over from login, with a candidate window that follows the cursor and accepts touch; IBus no longer crashes when input methods are switched quickly; a tablet-layout on-screen keyboard extension is available, off by default. Recovery after a Wi-Fi firmware crash really powers the chip off and on again; a failed link training with an external display no longer restarts the tablet, USB 3 no longer stays at USB 2 speed on a dock after sleep, the "pause battery charging" toggle reflects only the user's setting, opening a GL or Vulkan program while the GPU sleeps no longer freezes the screen for about a second, and the kernel configuration follows Ubuntu's default kernel more closely (BTF, tracing, MGLRU, fscrypt with hardware encryption and more).
+
 ### v1.0.1
 
 接电脑 USB 口等低功率电源时，充电不再在数小时后停住；单次充电沿用原厂的总时长上限。被系统强杀或退出时被信号打断的 GPU 程序，不再留下要到重启才释放的图形缓冲区和共享内存。开发模式的 USB 连接按平板实际取用的电流声明功耗。
