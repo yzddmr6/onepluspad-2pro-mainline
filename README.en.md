@@ -140,6 +140,7 @@ Features under development are not included in the supported feature set.
 | GPU and desktop | Adreno 830 / Freedreno / Turnip / Mesa | ✅ | GNOME, OpenGL and Vulkan hardware rendering work. Vulkan uses Turnip. If GPU recovery fails, applications can remain stuck during exit and a reboot may be needed. |
 | Brightness | Dual KTZ8868 / one backlight interface | ✅ | Unified backlight control supports manual brightness adjustment and screen blanking. |
 | Magnetic keyboard | Pogo keyboard / touchpad | ✅ | Keyboard input works and stays connected while idle and after system sleep. The on-screen keyboard appears for touch input when detached and hides when attached. Holding the magnifier key turns the top row into F1 to F12. Esc works over both connectors and Bluetooth. Bluetooth supports click-and-drag. |
+| Input methods | IBus / Fcitx 5 | ✅ | IBus by default; with an fcitx5-based input method installed (such as WowType or Rime), Fcitx 5 takes over from login, its candidate window follows the cursor and candidates can be picked by touch; an optional tablet on-screen keyboard (off by default). |
 | Active pen | NT36536 pen input | ✅ | Pen scanning is enabled by default. |
 | Pen charging | CPS8601 | ✅ | A docked pen charges wirelessly. Pencil 2 connects automatically and reports its battery level over Bluetooth. The charging chip firmware ships with the system. |
 
