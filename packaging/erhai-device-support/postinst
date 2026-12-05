@@ -3,7 +3,9 @@
 set -e
 
 SLEEP_TARGETS='sleep.target suspend.target hibernate.target hybrid-sleep.target'
-BT_UNITS='erhai-bt-address-generate.service erhai-bt-address.service erhai-pen.service'
+BT_ADDR_UNITS='erhai-bt-address-generate.service erhai-bt-address.service'
+PEN_UNIT=erhai-pen.service
+BT_UNITS="$BT_ADDR_UNITS $PEN_UNIT"
 WIFI_UNITS='erhai-wifi-address-generate.service'
 CHASSIS_UNIT=erhai-chassis.service
 IDENTITY_UNIT=erhai-physical-platform.service
@@ -128,10 +130,16 @@ configure)
 	# the next boot runs them again.
 	if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
 		# shellcheck disable=SC2086
-		systemctl start $BT_UNITS $WIFI_UNITS $CHASSIS_UNIT tablet-charge-sample.timer tablet-charge-events.service || true
-		# The cover follower holds no state worth keeping across a version.
+		systemctl start $BT_ADDR_UNITS $WIFI_UNITS $CHASSIS_UNIT tablet-charge-sample.timer tablet-charge-events.service || true
+		# The cover follower holds no state worth keeping across a version;
+		# restart erhai-pen only when bluetoothd already runs with --experimental
+		# (or is stopped), so an unattended upgrade does not lose battery GATT
+		# state mid-boot while waiting for a bluetoothd restart on next boot.
 		systemctl restart $COVER_UNIT || true
-
+		if ! pgrep -x bluetoothd >/dev/null 2>&1 || \
+		   pgrep -af 'bluetoothd.*--experimental' >/dev/null 2>&1; then
+			systemctl restart $PEN_UNIT || true
+		fi
 	fi
 
 	# Wi-Fi is the other half of the same idea, but it cannot be applied the
