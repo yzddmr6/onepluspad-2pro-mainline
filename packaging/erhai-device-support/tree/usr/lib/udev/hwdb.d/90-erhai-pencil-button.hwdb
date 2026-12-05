@@ -1,0 +1,6 @@
+# OnePlus Pencil (0005:330A:0001) emits HID usage 0x00070070 (KEY_F21) on
+# side-button press, which XKB maps to XF86TouchpadToggle and toggles the
+# touchpad on GNOME. Remap it to KEY_F18 (XKB XF86Launch9: no built-in
+# desktop binding, while still producing a valid keysym for shortcuts).
+evdev:input:b0005v330Ap0001*
+ KEYBOARD_KEY_70070=f18

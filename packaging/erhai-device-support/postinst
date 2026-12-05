@@ -66,7 +66,7 @@ configure)
 		systemctl enable --quiet $BT_UNITS $WIFI_UNITS $CHASSIS_UNIT $IDENTITY_UNIT $COVER_UNIT tablet-charge-sample.timer tablet-charge-events.service || true
 	fi
 
-	# The keyboard cover's Esc keymap ships as a hwdb entry, which lives in
+	# Keyboard cover and stylus keymaps ship as hwdb entries, which live in
 	# the compiled database rather than the rules udevd watches.
 	if command -v systemd-hwdb >/dev/null 2>&1; then
 		systemd-hwdb update >/dev/null 2>&1 || true
@@ -84,9 +84,10 @@ configure)
 		if [ -w "$mdss" ]; then
 			echo auto > "$mdss" || true
 		fi
-		# Reapply the keymap only to the matching Bluetooth covers.
+		# Reapply the keymap to matching Bluetooth covers and OnePlus Pencil.
 		for event in /sys/bus/hid/devices/0005:22D9:3869.*/input/input*/event* \
-			/sys/bus/hid/devices/0005:21CE:B907.*/input/input*/event*; do
+			/sys/bus/hid/devices/0005:21CE:B907.*/input/input*/event* \
+			/sys/bus/hid/devices/0005:330A:0001.*/input/input*/event*; do
 			[ -e "$event/uevent" ] || continue
 			udevadm trigger --action=change "$event" || true
 		done
