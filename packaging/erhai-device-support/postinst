@@ -3,7 +3,9 @@
 set -e
 
 SLEEP_TARGETS='sleep.target suspend.target hibernate.target hybrid-sleep.target'
-BT_UNITS='erhai-bt-address-generate.service erhai-bt-address.service erhai-pen.service'
+BT_ADDR_UNITS='erhai-bt-address-generate.service erhai-bt-address.service'
+PEN_UNIT=erhai-pen.service
+BT_UNITS="$BT_ADDR_UNITS $PEN_UNIT"
 WIFI_UNITS='erhai-wifi-address-generate.service'
 CHASSIS_UNIT=erhai-chassis.service
 IDENTITY_UNIT=erhai-physical-platform.service
@@ -56,6 +58,18 @@ configure)
 	# The Wi-Fi address unit only writes the address down; the udev rule is
 	# what puts it on the interface, because that is the only hook ordered
 	# ahead of NetworkManager.
+	# Retire old multi-user.target.wants state from pre-bluetooth.service units
+	# before deb-systemd-helper enable runs, so bluetooth.service.wants/erhai-pen.service
+	# is created cleanly on upgrades.
+	if [ -L /etc/systemd/system/multi-user.target.wants/erhai-pen.service ] ||
+	   [ -e /etc/systemd/system/multi-user.target.wants/erhai-pen.service ] ||
+	   [ -e /var/lib/systemd/deb-systemd-helper-enabled/multi-user.target.wants/erhai-pen.service ]; then
+		rm -f /etc/systemd/system/multi-user.target.wants/erhai-pen.service || true
+		if command -v deb-systemd-helper >/dev/null 2>&1; then
+			deb-systemd-helper purge erhai-pen.service >/dev/null 2>&1 || true
+		fi
+	fi
+
 	if command -v deb-systemd-helper >/dev/null 2>&1; then
 		for unit in $BT_UNITS $WIFI_UNITS $CHASSIS_UNIT $IDENTITY_UNIT $COVER_UNIT tablet-charge-sample.timer tablet-charge-events.service; do
 			deb-systemd-helper unmask "$unit" >/dev/null 2>&1 || true
@@ -128,10 +142,23 @@ configure)
 	# the next boot runs them again.
 	if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
 		# shellcheck disable=SC2086
-		systemctl start $BT_UNITS $WIFI_UNITS $CHASSIS_UNIT tablet-charge-sample.timer tablet-charge-events.service || true
-		# The cover follower holds no state worth keeping across a version.
+		systemctl start $BT_ADDR_UNITS $WIFI_UNITS $CHASSIS_UNIT tablet-charge-sample.timer tablet-charge-events.service || true
+		# The cover follower holds no state worth keeping across a version;
+		# restart erhai-pen whenever bluetooth.service is already active (without
+		# starting bluetooth.service here or disturbing active BT peripherals);
+		# after restarting bluetooth.service or rebooting, --experimental is enabled.
 		systemctl restart $COVER_UNIT || true
-
+		if systemctl is-active --quiet bluetooth.service; then
+			systemctl restart $PEN_UNIT || true
+			bt_pid=$(systemctl show -p MainPID --value bluetooth.service 2>/dev/null || echo 0)
+			case "$bt_pid" in
+				''|*[!0-9]*) bt_pid=0 ;;
+			esac
+			if [ "$bt_pid" -gt 0 ] &&
+			   ! tr '\0' ' ' < "/proc/$bt_pid/cmdline" 2>/dev/null | grep -q -- '--experimental'; then
+				echo "erhai-device-support: restart bluetooth.service (or reboot) to enable --experimental for new stylus pairing" >&2
+			fi
+		fi
 	fi
 
 	# Wi-Fi is the other half of the same idea, but it cannot be applied the

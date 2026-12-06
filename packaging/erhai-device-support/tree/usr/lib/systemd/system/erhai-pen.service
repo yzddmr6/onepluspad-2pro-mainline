@@ -1,13 +1,17 @@
+# SPDX-License-Identifier: GPL-2.0-only
 [Unit]
 Description=Connect the docked OnePlus Pencil over Bluetooth
 After=bluetooth.service
-Wants=bluetooth.service
+PartOf=bluetooth.service
 
 [Service]
 ExecStart=/usr/libexec/erhai-pen-connect
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
+StateDirectory=erhai-pen
+StateDirectoryMode=0700
+UMask=0077
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=bluetooth.service

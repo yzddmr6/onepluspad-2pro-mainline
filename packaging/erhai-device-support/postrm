@@ -93,6 +93,8 @@ remove)
 purge)
 	rm -- /var/lib/tablet-charge/behaviour 2>/dev/null || true
 	rmdir /var/lib/tablet-charge 2>/dev/null || true
+	rm -f -- /var/lib/erhai-pen/address /var/lib/erhai-pen/pen_type 2>/dev/null || true
+	rmdir /var/lib/erhai-pen 2>/dev/null || true
 	if command -v deb-systemd-helper >/dev/null 2>&1; then
 		deb-systemd-helper purge erhai-power-key@.service >/dev/null 2>&1 || true
 		deb-systemd-helper unmask erhai-power-key@.service >/dev/null 2>&1 || true
