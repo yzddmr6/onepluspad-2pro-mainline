@@ -41,3 +41,45 @@ The metapackage selects the shared core24 GPU content provider. Install both
 packages and close GPU Snap applications before running the command above.
 This does not repair snapd's strict-confinement feature detection. The existing
 Firefox deb remains installed.
+
+## Chrome (Wayland) 局部花屏已知问题与临时规避 / Chrome (Wayland) UI corruption workaround
+
+在 Adreno 830 (`freedreno` / Mesa `26.2.6`) 上使用 Wayland 原生模式运行 Google Chrome 时，书签栏或界面局部区域可能出现随机位置的像素错乱/花屏。
+
+- **现象与排查结果**：使用 `FD_MESA_DEBUG=flush` 或 `MESA_LOADER_DRIVER_OVERRIDE=zink` 或 `--ozone-platform=x11` 后花屏消失；而 `GALLIUM_THREAD=0`、`FD_MESA_DEBUG=noubwc`、`FD_MESA_DEBUG=sysmem`、`FD_MESA_DEBUG=inorder` 与 `disable_explicit_sync_heuristic=true` 均无法消除。这说明问题源于 Freedreno (`msm`) 在同一 `fd_batch` 内合批 draw/blit 时与 Wayland 合成路径相关的批内同步/刷新缺陷。
+- **用户态临时规避（仅针对 Chrome，不影响全局）**：将 Chrome 的 OpenGL 后端切换至 Zink（运行在 Turnip Vulkan 1.4 之上），同时保留硬件加速：
+
+```sh
+MESA_LOADER_DRIVER_OVERRIDE=zink google-chrome-stable
+```
+
+如需从桌面启动器默认生效，可生成用户级覆盖文件 `~/.local/share/applications/google-chrome.desktop`：
+
+```sh
+mkdir -p ~/.local/share/applications
+sed 's|^Exec=/usr/bin/google-chrome-stable|Exec=env MESA_LOADER_DRIVER_OVERRIDE=zink /usr/bin/google-chrome-stable|g' \
+  /usr/share/applications/google-chrome.desktop > ~/.local/share/applications/google-chrome.desktop
+```
+
+完全退出 Chrome 后重新打开即可生效；删除该文件即可恢复默认。请勿全局设置 `MESA_LOADER_DRIVER_OVERRIDE=zink`，也不要直接修改 `packaging/mesa/shared/`。
+
+---
+
+On Adreno 830 (`freedreno` / Mesa `26.2.6`), Google Chrome running natively on Wayland may show intermittent, localized pixel corruption in UI regions such as the bookmarks bar.
+
+- **Isolation findings**: `FD_MESA_DEBUG=flush`, `MESA_LOADER_DRIVER_OVERRIDE=zink`, and `--ozone-platform=x11` eliminate the corruption, whereas `GALLIUM_THREAD=0`, `FD_MESA_DEBUG=noubwc`, `FD_MESA_DEBUG=sysmem`, `FD_MESA_DEBUG=inorder`, and `disable_explicit_sync_heuristic=true` still reproduce it. This points to a missing intra-batch flush/barrier in Freedreno (`msm`) when batching draws/blits on the Wayland path.
+- **Per-app workaround (without changing system-wide defaults)**: run Chrome through Zink (over Turnip Vulkan 1.4), which keeps hardware acceleration enabled:
+
+```sh
+MESA_LOADER_DRIVER_OVERRIDE=zink google-chrome-stable
+```
+
+To apply it to desktop launcher invocations for the current user only, create `~/.local/share/applications/google-chrome.desktop`:
+
+```sh
+mkdir -p ~/.local/share/applications
+sed 's|^Exec=/usr/bin/google-chrome-stable|Exec=env MESA_LOADER_DRIVER_OVERRIDE=zink /usr/bin/google-chrome-stable|g' \
+  /usr/share/applications/google-chrome.desktop > ~/.local/share/applications/google-chrome.desktop
+```
+
+Quit Chrome completely and relaunch for it to take effect; remove that file to revert. Do not set `MESA_LOADER_DRIVER_OVERRIDE=zink` globally, and do not modify `packaging/mesa/shared/` directly.
