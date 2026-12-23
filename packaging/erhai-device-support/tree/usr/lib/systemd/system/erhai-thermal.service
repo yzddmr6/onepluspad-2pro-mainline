@@ -1,0 +1,15 @@
+[Unit]
+Description=OnePlus Pad 2 Pro closed-loop skin thermal governor
+After=tuned-ppd.service
+Wants=tuned-ppd.service
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/erhai-thermal run
+ExecStopPost=-/usr/libexec/erhai-thermal reset
+RuntimeDirectory=erhai-thermal
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
