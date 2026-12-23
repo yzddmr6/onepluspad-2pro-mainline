@@ -1,0 +1,526 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Userspace closed-loop skin-temperature thermal governor for OnePlus Pad 2 Pro (erhai).
+
+On SM8750 mainline Linux, kernel thermal zones act only as the hardware safety
+backstop (CPU 118 C, GPU 105 C, XO 88 C, critical 125 C). This daemon samples
+board/skin/battery thermistors, estimates shell temperature using either an
+optional multi-sensor time-series model (/etc/erhai/thermal-model.json) or a
+conservative open-source fallback, maps it through a hysteresis state machine
+to a thermal gear, and applies CPU/GPU frequency ceilings via kernel
+cooling_device cur_state (FREQ_QOS_MAX) so it composes cleanly with tuned-ppd.
+"""
+
+from __future__ import annotations
+
+import argparse
+from collections import deque
+import configparser
+import json
+import logging
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import time
+from typing import Any
+
+LOG = logging.getLogger("erhai-thermal")
+
+DEFAULT_CONFIG_PATH = Path("/etc/erhai/thermal.conf")
+DEFAULT_MODEL_PATH = Path("/etc/erhai/thermal-model.json")
+DEFAULT_STATUS_PATH = Path("/run/erhai-thermal/status.json")
+DEFAULT_THERMAL_ROOT = Path("/sys/class/thermal")
+DEFAULT_CPUFREQ_ROOT = Path("/sys/devices/system/cpu/cpufreq")
+DEFAULT_GPU_DEVFREQ = Path("/sys/class/devfreq/3d00000.gpu")
+
+# Stock thermal_status_model thresholds (degrees C) and gear indices (-1..19).
+TEMP_THRESHOLD_UP = (
+    25, 27, 29, 31, 33, 35, 37, 39, 40, 41, 43,
+    45, 47, 49, 51, 53, 55, 57, 59, 61, 63,
+)
+TEMP_THRESHOLD_DOWN = (
+    23, 25, 27, 29, 31, 33, 35, 37, 39, 40, 41,
+    43, 45, 47, 49, 51, 53, 55, 57, 59, 61,
+)
+GEAR_VALUES = tuple(range(-1, 20))
+
+# Map vendor thermal zone names (used in optional model JSON) to mainline zone names.
+SENSOR_ALIASES: dict[str, tuple[str, ...]] = {
+    "sys-therm-0": ("xo-thermal", "sys-therm-0"),
+    "sys-therm-2": ("skin-thermal", "sys-therm-2"),
+    "sys-therm-4": ("wlan-thermal", "sys-therm-4"),
+    "sys-therm-5": ("pa1-thermal", "sys-therm-5"),
+    "sys-therm-6": ("rear-tof-thermal", "sys-therm-6"),
+    "svooc_mos_btb_usr": ("svooc-mos-thermal", "svooc_mos_btb_usr"),
+    "battery": ("qcom-battmgr-bat", "battery"),
+}
+
+# Gear -> (cpu0_max_khz, cpu6_max_khz, gpu_max_hz); None means unlimited.
+# Derived from the SM8750P erhai thermal-engine / thermal-control ladder.
+GEAR_LIMITS: dict[int, tuple[int | None, int | None, int | None]] = {
+    4:  (2918400, 3072000, None),
+    5:  (2745600, 2438400, None),
+    6:  (2400000, 1689600, None),
+    7:  (2400000, 1689600, None),
+    8:  (2227200, 1689600, None),
+    9:  (1785600, 1689600, 832000000),
+    10: (1555200, 1401600, 734000000),
+    11: (1363200, 1401600, 660000000),
+    12: (1363200, 1017600, 607000000),
+    13: (960000,  1017600, 525000000),
+    14: (960000,  1017600, 389000000),
+}
+
+DEFAULT_PROFILE_OFFSETS = {
+    "power-saver": 1,
+    "balanced": 0,
+    "performance": -4,
+}
+
+
+def load_config(path: Path) -> dict[str, Any]:
+    cfg: dict[str, Any] = {
+        "enabled": True,
+        "poll_interval_sec": 5.0,
+        "model_path": DEFAULT_MODEL_PATH,
+        "safety_gear": 15,
+        "profile_offsets": dict(DEFAULT_PROFILE_OFFSETS),
+        "fallback_skin_weight": 0.65,
+        "fallback_battery_weight": 0.35,
+        "fallback_battery_bias_c": 2.0,
+    }
+    if not path.is_file():
+        return cfg
+    cp = configparser.ConfigParser()
+    cp.read(path, encoding="utf-8")
+    if cp.has_section("thermal"):
+        sec = cp["thermal"]
+        cfg["enabled"] = sec.getboolean("enabled", fallback=cfg["enabled"])
+        cfg["poll_interval_sec"] = max(1.0, sec.getfloat("poll_interval_sec", fallback=5.0))
+        cfg["model_path"] = Path(sec.get("model_path", fallback=str(DEFAULT_MODEL_PATH)))
+        cfg["safety_gear"] = sec.getint("safety_gear", fallback=15)
+    if cp.has_section("profile_offsets"):
+        for k, v in cp["profile_offsets"].items():
+            cfg["profile_offsets"][k.strip()] = int(v)
+    return cfg
+
+
+def load_model(path: Path) -> dict[str, Any] | None:
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and isinstance(data.get("models"), dict):
+            return data
+    except Exception as exc:
+        LOG.warning("Failed to load thermal model %s: %s", path, exc)
+    return None
+
+
+class ThermalZoneReader:
+    """Discovers and reads thermal zones from sysfs."""
+
+    def __init__(self, thermal_root: Path = DEFAULT_THERMAL_ROOT) -> None:
+        self.thermal_root = thermal_root
+        self._by_type: dict[str, Path] = {}
+        self._ever_seen: set[str] = set()
+        self.refresh()
+
+    def refresh(self) -> None:
+        self._by_type.clear()
+        if not self.thermal_root.is_dir():
+            return
+        for z in sorted(self.thermal_root.glob("thermal_zone*")):
+            try:
+                ztype = (z / "type").read_text(encoding="utf-8").strip()
+            except OSError:
+                continue
+            self._by_type[ztype] = z / "temp"
+
+    def resolve(self, name: str) -> Path | None:
+        if name in self._by_type:
+            return self._by_type[name]
+        for alias in SENSOR_ALIASES.get(name, ()):
+            if alias in self._by_type:
+                return self._by_type[alias]
+        return None
+
+    def read_millic(self, name: str) -> tuple[int | None, bool]:
+        """Return (temp_milliC_or_None, was_read_error_on_known_sensor)."""
+        p = self.resolve(name)
+        if p is None:
+            return None, False
+        self._ever_seen.add(name)
+        try:
+            raw = int(p.read_text(encoding="utf-8").strip())
+        except (OSError, ValueError):
+            return None, True
+        if raw < -30000 or raw > 110000:
+            return None, True
+        return raw, False
+
+
+class ShellEstimator:
+    """Estimates shell temperature (degrees C) from multi-sensor time series or fallback."""
+
+    def __init__(
+        self,
+        model: dict[str, Any] | None = None,
+        *,
+        skin_weight: float = 0.65,
+        battery_weight: float = 0.35,
+        battery_bias_c: float = 2.0,
+    ) -> None:
+        self.model = model
+        self.skin_weight = skin_weight
+        self.battery_weight = battery_weight
+        self.battery_bias_c = battery_bias_c
+        self._history: dict[str, deque[list[int]]] = {}
+        if model:
+            for mname, mdef in model.get("models", {}).items():
+                depth = len(mdef.get("coefficients", []))
+                self._history[mname] = deque(maxlen=max(1, depth))
+
+    def step(self, reader: ThermalZoneReader) -> tuple[float | None, bool, dict[str, float]]:
+        """Sample sensors and return (shell_temp_c, sensor_fault, details)."""
+        sensor_fault = False
+        details: dict[str, float] = {}
+
+        if self.model:
+            estimates: list[float] = []
+            for mname, mdef in self.model.get("models", {}).items():
+                if mname == "board":
+                    continue
+                zones = mdef.get("thermal_zone", [])
+                coeff_rows = mdef.get("coefficients", [])
+                const_coeff = float(mdef.get("const_coeff", 0.0))
+                if not zones or not coeff_rows:
+                    continue
+                sample: list[int] = []
+                missing = False
+                for z in zones:
+                    val, err = reader.read_millic(z)
+                    if err:
+                        sensor_fault = True
+                    if val is None:
+                        missing = True
+                        break
+                    sample.append(val)
+                if missing:
+                    continue
+                buf = self._history[mname]
+                buf.appendleft(sample)
+                if len(buf) < len(coeff_rows):
+                    # Warmup: wait until full window is collected; fall back to battery + bias.
+                    continue
+                total_mc = const_coeff
+                for row_coeffs, row_vals in zip(coeff_rows, buf):
+                    for c, v in zip(row_coeffs, row_vals):
+                        total_mc += float(c) * float(v)
+                est_c = total_mc / 1000.0
+                if -20.0 <= est_c <= 100.0:
+                    details[mname] = round(est_c, 2)
+                    estimates.append(est_c)
+            if estimates:
+                return max(estimates), sensor_fault, details
+
+        # Open-source fallback: weighted combination of skin/board NTCs and battery.
+        skin_mc, skin_err = reader.read_millic("skin-thermal")
+        batt_mc, batt_err = reader.read_millic("battery")
+        sensor_fault = sensor_fault or skin_err or batt_err
+
+        board_candidates: list[int] = []
+        for z in ("skin-thermal", "wlan-thermal", "pa1-thermal", "rear-tof-thermal"):
+            v, e = reader.read_millic(z)
+            if e:
+                sensor_fault = True
+            if v is not None:
+                board_candidates.append(v)
+
+        if board_candidates and batt_mc is not None:
+            # Conservative blend: upper board thermistor & battery temperature.
+            board_c = max(board_candidates) / 1000.0
+            batt_c = batt_mc / 1000.0
+            est = self.skin_weight * board_c + self.battery_weight * (batt_c + self.battery_bias_c)
+            details["fallback_board_max"] = round(board_c, 2)
+            details["fallback_battery"] = round(batt_c, 2)
+            return est, sensor_fault, details
+        if batt_mc is not None:
+            batt_c = batt_mc / 1000.0 + self.battery_bias_c
+            details["fallback_battery_only"] = round(batt_c, 2)
+            return batt_c, sensor_fault, details
+        if skin_mc is not None:
+            skin_c = skin_mc / 1000.0
+            details["fallback_skin_only"] = round(skin_c, 2)
+            return skin_c, sensor_fault, details
+        return None, True, details
+
+
+class GearStateMachine:
+    """Hysteresis state machine mapping shell temperature (C) to gear (-1..19)."""
+
+    def __init__(self, initial_gear: int = -1) -> None:
+        self.gear = initial_gear
+
+    def update(self, temp_c: float | None, *, allow_decrease: bool = True) -> int:
+        if temp_c is None:
+            return self.gear
+
+        cur_idx = self.gear + 1  # -1 -> 0, 0 -> 1, ..., 19 -> 20
+        cur_idx = max(0, min(len(GEAR_VALUES) - 1, cur_idx))
+
+        # Check upward transitions
+        new_idx = cur_idx
+        while new_idx + 1 < len(TEMP_THRESHOLD_UP) and temp_c >= TEMP_THRESHOLD_UP[new_idx + 1]:
+            new_idx += 1
+
+        # Check downward transitions only if we didn't rise and decrease is allowed
+        if new_idx == cur_idx and allow_decrease:
+            while new_idx > 0 and temp_c <= TEMP_THRESHOLD_DOWN[new_idx]:
+                new_idx -= 1
+
+        self.gear = GEAR_VALUES[new_idx]
+        return self.gear
+
+
+def effective_gear(
+    raw_gear: int,
+    profile: str,
+    offsets: dict[str, int],
+    safety_gear: int = 15,
+) -> int:
+    offset = offsets.get(profile, 0)
+    if raw_gear >= safety_gear and offset < 0:
+        offset = 0
+    return max(-1, min(19, raw_gear + offset))
+
+
+def gear_to_limits(gear: int) -> tuple[int | None, int | None, int | None]:
+    if gear < 4:
+        return (None, None, None)
+    if gear >= 14:
+        return GEAR_LIMITS[14]
+    return GEAR_LIMITS[gear]
+
+
+def freq_to_cooling_state(
+    target_freq: int | None,
+    available_freqs_asc: list[int],
+    max_state: int,
+) -> int:
+    """Convert a target max frequency to a cooling_device cur_state (0 = highest)."""
+    if target_freq is None or not available_freqs_asc or max_state <= 0:
+        return 0
+    # Kernel cpufreq_cooling / devfreq_cooling orders states from highest freq (state 0)
+    # down to lowest freq (state max_state). Note: CPU6 may have boost OPPs above
+    # scaling_available_frequencies so max_state can exceed len(available_freqs_asc) - 1.
+    freqs_desc = sorted(available_freqs_asc, reverse=True)
+    extra_boost = max(0, max_state - (len(freqs_desc) - 1))
+    for idx, freq in enumerate(freqs_desc):
+        if freq <= target_freq:
+            return min(max_state, idx + extra_boost)
+    return max_state
+
+
+class CoolingActuator:
+    """Writes cur_state to kernel cpufreq / devfreq cooling devices."""
+
+    def __init__(
+        self,
+        thermal_root: Path = DEFAULT_THERMAL_ROOT,
+        cpufreq_root: Path = DEFAULT_CPUFREQ_ROOT,
+        gpu_devfreq: Path = DEFAULT_GPU_DEVFREQ,
+    ) -> None:
+        self.thermal_root = thermal_root
+        self.cpufreq_root = cpufreq_root
+        self.gpu_devfreq = gpu_devfreq
+        self.devices: dict[str, tuple[Path, int]] = {}
+        self.opps: dict[str, list[int]] = {}
+        self._last_written: dict[str, int] = {}
+        self.discover()
+
+    def discover(self) -> None:
+        self.devices.clear()
+        if self.thermal_root.is_dir():
+            for c in sorted(self.thermal_root.glob("cooling_device*")):
+                try:
+                    ctype = (c / "type").read_text(encoding="utf-8").strip()
+                    mstate = int((c / "max_state").read_text(encoding="utf-8").strip())
+                except (OSError, ValueError):
+                    continue
+                if ctype in ("cpufreq-cpu0", "cpufreq-cpu6", "devfreq-3d00000.gpu"):
+                    self.devices[ctype] = (c / "cur_state", mstate)
+
+        self.opps["cpufreq-cpu0"] = self._read_freqs(self.cpufreq_root / "policy0/scaling_available_frequencies")
+        self.opps["cpufreq-cpu6"] = self._read_freqs(self.cpufreq_root / "policy6/scaling_available_frequencies")
+        self.opps["devfreq-3d00000.gpu"] = self._read_freqs(self.gpu_devfreq / "available_frequencies")
+
+    @staticmethod
+    def _read_freqs(path: Path) -> list[int]:
+        try:
+            return sorted(int(x) for x in path.read_text(encoding="utf-8").split())
+        except (OSError, ValueError):
+            return []
+
+    def compute_states(self, gear: int) -> dict[str, int]:
+        cpu0_lim, cpu6_lim, gpu_lim = gear_to_limits(gear)
+        targets = {
+            "cpufreq-cpu0": cpu0_lim,
+            "cpufreq-cpu6": cpu6_lim,
+            "devfreq-3d00000.gpu": gpu_lim,
+        }
+        states: dict[str, int] = {}
+        for name, target in targets.items():
+            if name not in self.devices:
+                continue
+            _, mstate = self.devices[name]
+            states[name] = freq_to_cooling_state(target, self.opps.get(name, []), mstate)
+        return states
+
+    def apply(self, gear: int, *, dry_run: bool = False) -> dict[str, int]:
+        states = self.compute_states(gear)
+        if dry_run:
+            return states
+        for name, state in states.items():
+            if self._last_written.get(name) == state:
+                continue
+            path, _ = self.devices[name]
+            try:
+                path.write_text(f"{state}\n", encoding="utf-8")
+                self._last_written[name] = state
+            except OSError as exc:
+                LOG.warning("Failed writing state %d to %s: %s", state, path, exc)
+        return states
+
+    def reset(self) -> None:
+        for name, (path, _) in self.devices.items():
+            try:
+                path.write_text("0\n", encoding="utf-8")
+                self._last_written[name] = 0
+            except OSError:
+                pass
+
+
+def query_power_profile() -> str:
+    """Query active GNOME/tuned-ppd power profile without external Python deps."""
+    try:
+        res = subprocess.run(
+            [
+                "busctl",
+                "get-property",
+                "org.freedesktop.UPower.PowerProfiles",
+                "/org/freedesktop/UPower/PowerProfiles",
+                "org.freedesktop.UPower.PowerProfiles",
+                "ActiveProfile",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=1.5,
+            check=False,
+        )
+        if res.returncode == 0 and '"' in res.stdout:
+            return res.stdout.split('"', 2)[1]
+    except OSError:
+        pass
+    return "balanced"
+
+
+def write_status(path: Path, payload: dict[str, Any]) -> None:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        tmp.replace(path)
+    except OSError:
+        pass
+
+
+def run_daemon(config_path: Path, status_path: Path, *, once: bool = False, dry_run: bool = False) -> int:
+    cfg = load_config(config_path)
+    if not cfg["enabled"] and not once:
+        LOG.info("erhai-thermal disabled in %s; exiting.", config_path)
+        return 0
+
+    model = load_model(cfg["model_path"])
+    reader = ThermalZoneReader()
+    estimator = ShellEstimator(
+        model,
+        skin_weight=cfg["fallback_skin_weight"],
+        battery_weight=cfg["fallback_battery_weight"],
+        battery_bias_c=cfg["fallback_battery_bias_c"],
+    )
+    fsm = GearStateMachine()
+    actuator = CoolingActuator()
+
+    stop = False
+
+    def _handle_signal(_sig: int, _frame: Any) -> None:
+        nonlocal stop
+        stop = True
+
+    if not once:
+        signal.signal(signal.SIGTERM, _handle_signal)
+        signal.signal(signal.SIGINT, _handle_signal)
+
+    try:
+        while not stop:
+            shell_c, fault, details = estimator.step(reader)
+            raw_gear = fsm.update(shell_c, allow_decrease=not fault)
+            profile = query_power_profile()
+            eff_gear = effective_gear(raw_gear, profile, cfg["profile_offsets"], cfg["safety_gear"])
+            states = actuator.apply(eff_gear, dry_run=dry_run)
+            payload = {
+                "timestamp": int(time.time()),
+                "mode": "model" if model else "fallback",
+                "shell_temp_c": round(shell_c, 2) if shell_c is not None else None,
+                "sensor_fault": fault,
+                "raw_gear": raw_gear,
+                "profile": profile,
+                "effective_gear": eff_gear,
+                "cooling_states": states,
+                "details": details,
+            }
+            if once:
+                print(json.dumps(payload, indent=2))
+                return 0
+            write_status(status_path, payload)
+            time.sleep(cfg["poll_interval_sec"])
+    finally:
+        if not once and not dry_run:
+            actuator.reset()
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="OnePlus Pad 2 Pro closed-loop thermal governor")
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_PATH)
+    parser.add_argument("--status-file", type=Path, default=DEFAULT_STATUS_PATH)
+    sub = parser.add_subparsers(dest="cmd")
+    sub.add_parser("run", help="Run continuously as a daemon")
+    p_once = sub.add_parser("once", help="Evaluate once and print JSON")
+    p_once.add_argument("--apply", action="store_true", help="Write cooling states instead of dry-run")
+    sub.add_parser("status", help="Print last daemon status JSON")
+    sub.add_parser("reset", help="Reset all managed cooling devices to state 0")
+
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(name)s: %(levelname)s: %(message)s")
+
+    cmd = args.cmd or "run"
+    if cmd == "status":
+        if not args.status_file.is_file():
+            sys.stderr.write(f"No status file at {args.status_file}\n")
+            return 1
+        sys.stdout.write(args.status_file.read_text(encoding="utf-8"))
+        return 0
+    if cmd == "reset":
+        CoolingActuator().reset()
+        return 0
+    if cmd == "once":
+        return run_daemon(args.config, args.status_file, once=True, dry_run=not args.apply)
+    return run_daemon(args.config, args.status_file, once=False, dry_run=False)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
