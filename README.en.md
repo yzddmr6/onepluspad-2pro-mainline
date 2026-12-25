@@ -161,7 +161,7 @@ Features under development are not included in the supported feature set.
 | Feature | Component / Implementation | Status | Scope and limitations |
 |---|---|---|---|
 | Internal microphones | WCD939x / ALSA / PipeWire | ✅ | Default input and two-channel capture work, including recording before and after suspend. |
-| Speakers | Six AW88261 amplifiers / AudioReach | 🟡 | Speakers are enabled by default and can be disabled persistently. Vendor DSP speaker protection is absent. See [daily-use policies](docs/DAILY.en.md). Stereo channels follow screen orientation. |
+| Speakers | Six AW88261 amplifiers / AudioReach + SKTune | 🟡 | Speakers are enabled by default and can be disabled persistently. Requires a kernel with Control Link and SKTune support plus `sktune_{pre,rx}.bin` extracted from the unit's stock ACDB into `/usr/lib/firmware/qcom/sm8750/erhai/` (see [daily-use policies](docs/DAILY.en.md)); speaker playback fails during prepare (when starting playback) if either file is absent. Only the 4-frequency crossover sweep at `-22.5 dB` has been measured on hardware; VI-Sense closed-loop protection is not yet verified. The 2ch front end swaps L/R at 180° only; portrait (90°/270°) no longer rotates stereo channels. |
 | USB-C analog audio | WCD939x headset path | ❌ | Analog adapters and headset detection are not implemented. Digital USB audio is tracked above. |
 | Video playback in desktop players | Ubuntu GStreamer packages / Iris | ✅ | Showtime, the default player, plays H.264, H.265 and VP9 with hardware decoding and continues playback after seeking. |
 | Hardware video codecs | Qualcomm Iris | ✅ | Hardware decoding of H.264, H.265 and VP9 (the default player through GStreamer, Firefox through VA-API) and hardware encoding of H.264 and H.265. |

@@ -27,10 +27,25 @@ class Speaker(unittest.TestCase):
   self.service.proxy=Mock();self.service.proxy.call_sync.return_value.unpack.return_value=(1,[(('DSI-1','v','p','s'),[],{'is-builtin':True})],[(0,0,1,0,True,[('HDMI-1','v','p','s')],{}),(0,0,1,3,False,[('DSI-1','v','p','s')],{})],{})
   self.assertEqual(self.service.internal_transform(),3)
  def test_four_orientations_and_recreated_node(self):
-  for transform,expected in enumerate([(0,1,2,3),(1,3,0,2),(3,2,1,0),(2,0,3,1)]):
+  for transform,expected in enumerate([(0,1),(0,1),(1,0),(0,1)]):
    with patch('subprocess.run') as run:
     run.return_value.stdout=json.dumps([{'id':14,'type':'PipeWire:Interface:Node','info':{'props':{'object.serial':54,'node.name':self.service.config['control_node']}}}]);self.service.set_matrix(transform)
-    params=json.loads(run.call_args.args[0][-1])['params'];gains=params[1::2];self.assertEqual([gains[i*4:(i+1)*4].index(1) for i in range(4)],list(expected))
+    params=json.loads(run.call_args.args[0][-1])['params'];gains=params[1::2];self.assertEqual([gains[i*2:(i+1)*2].index(1) for i in range(2)],list(expected))
     self.service.set_matrix(transform);self.assertEqual(run.call_count,3) # second call only dumps
     run.return_value.stdout=run.return_value.stdout.replace('54','55');self.service.set_matrix(transform);self.assertEqual(run.call_count,5)
+ def test_invalid_route_rejected(self):
+  cls=self.module['SpeakerRotation']
+  validate=self.module['validate_config']
+  validate(self.service.config)
+  bad=json.loads(json.dumps(self.service.config));bad['routes']['180']=[0,2]
+  with patch.dict(cls.__init__.__globals__,{'Gio':Mock(side_effect=AssertionError('Gio touched'))}):
+   with self.assertRaises(ValueError):cls(bad)
+  bad['routes']['180']=[0]
+  with self.assertRaises(ValueError):cls(bad)
+  bad['routes']['180']=[True,0]
+  with self.assertRaises(ValueError):cls(bad)
+  bad['routes']['180']=[0.0,1]
+  with self.assertRaises(ValueError):cls(bad)
+  del bad['routes']['270']
+  with self.assertRaises(ValueError):cls(bad)
 if __name__=='__main__':unittest.main()

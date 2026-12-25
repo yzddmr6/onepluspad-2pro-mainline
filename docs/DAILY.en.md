@@ -29,11 +29,28 @@ allows values up to 360 (0 dB).
 
 AW88261 has chip over-temperature, short-circuit/over-current and supply
 voltage protections. The unchanged board ACF enables peak AGC on Amp5 and
-Amp6, but not Amp0–3. The vendor DSP excursion/voice-coil-temperature
-protection and per-speaker filtering are absent. Therefore matching the
-stock volume does not establish equal safety, and prior short listening
-checks do not establish continuous full-volume safety. Default-on playback
-has passed listening checks. No other board's amplifier configuration is used.
+Amp6, but not Amp0–3. The topology wires stock SKTune active crossover and
+VI-Sense closed-loop protection when paired with a kernel supporting Control
+Link and SKTune plus `sktune_{pre,rx}.bin` extracted from this unit's ColorOS
+`vendor_sun_mtp_acdb_cal.acdb` (exact path varies by ColorOS build; run on
+`erhai` ACDB only, from a source checkout because the script is not packaged):
+
+```sh
+sudo python3 tools/extract-sktune-blobs.py <vendor_sun_mtp_acdb_cal.acdb> /usr/lib/firmware/qcom/sm8750/erhai
+```
+
+When either file is absent, speaker playback fails during prepare (when
+starting playback). On an older kernel without Control Link / SKTune support
+(`e87020348`), SKTune widgets and `tdm_tx1` are still loaded into the graph
+and sent in `APM_CMD_GRAPH_OPEN` (whose return code is ignored in `q6apm.c`);
+only Control Link tokens, SKTune `set_media_format()` config/enable, and
+`tdm_tx1->data` are skipped (runtime behavior on that older kernel is
+unverified). Only the 4-frequency crossover sweep at
+`-22.5 dB` has been measured on hardware; VI-Sense closed-loop protection and
+continuous full-volume safety are not yet verified. Because the 2-channel front
+end precedes SKTune RX, only 180° swaps left/right; portrait (90°/270°) no
+longer rotates stereo channels. No other board's amplifier configuration is
+used.
 
 Hardware references: [AWINIC AW88261 data sheet, pp. 22, 24, 34](https://doc.awinic.com/doc/20230609wm/c815e155-60b7-40fb-889b-676b02e67d0a.pdf),
 the board's `packaging/firmware/awinic/erhai/aw88261_acf.bin`, and the

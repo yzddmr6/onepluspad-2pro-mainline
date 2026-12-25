@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 # SPDX-License-Identifier: MIT
-"""Map stereo playback to the tablet's four speaker positions as GNOME rotates."""
+"""Apply PipeWire speaker-rotation matrix from config.json on display rotation."""
 import json
 import subprocess
 import sys
@@ -13,13 +13,39 @@ from gi.repository import Gio, GLib
 BUS = "org.gnome.Mutter.DisplayConfig"
 PATH = "/org/gnome/Mutter/DisplayConfig"
 IFACE = "org.gnome.Mutter.DisplayConfig"
+REQUIRED_ANGLES = ("0", "90", "180", "270")
 
 # Route tables are part of each board's map file: the service owns the generic
 # Mutter/PipeWire behavior while board packages describe physical PCM outputs.
 
 
+def validate_config(config):
+    names = config["mixer_nodes"]
+    channels = len(config["pcm_channels"])
+    if channels == 0 or len(names) != channels:
+        raise ValueError(
+            f"rotation config mismatch: {len(names)} mixers, {channels} channels"
+        )
+    routes = config["routes"]
+    missing = [angle for angle in REQUIRED_ANGLES if angle not in routes]
+    if missing:
+        raise ValueError(f"rotation config missing angle key(s): {missing}")
+    for angle, route in routes.items():
+        if len(route) != channels:
+            raise ValueError(
+                f"rotation config mismatch at {angle}: "
+                f"{len(route)} route entries, {channels} channels"
+            )
+        for source in route:
+            if type(source) is not int or not (0 <= source < channels):
+                raise ValueError(
+                    f"route source {source!r} at {angle} must be int in 0..{channels - 1}"
+                )
+
+
 class SpeakerRotation:
     def __init__(self, config):
+        validate_config(config)
         self.config = config
         self.connection = Gio.bus_get_sync(Gio.BusType.SESSION, None)
         self.proxy = Gio.DBusProxy.new_sync(
@@ -79,8 +105,9 @@ class SpeakerRotation:
         route = tuple(self.config["routes"][str(transform * 90)])
         params = []
         names = self.config["mixer_nodes"]
+        channels = len(self.config["pcm_channels"])
         for name, source in zip(names, route):
-            for channel in range(4):
+            for channel in range(channels):
                 params.extend((f"{name}:Gain {channel + 1}",
                                1.0 if source == channel else 0.0))
         dump = subprocess.run(["pw-dump"], check=True, text=True,
