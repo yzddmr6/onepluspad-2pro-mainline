@@ -47,6 +47,11 @@ AudioReach topology inputs are recorded in packaging/audio/source.json.
 The upstream BSD license accompanies the generated audio package. A compiled
 topology is not proprietary DSP firmware.
 Project source: https://github.com/linux-msm/audioreach-topology
+The paired kernel Control Link support and local BSD-3-Clause M4 wrapper
+(packaging/audio/audioreach/control_link.m4, mirroring UAPI tokens 50..58)
+reference Srinivas Kandagatla's unmerged upstream v6 patch (GPL-2.0 per patch
+submission):
+https://lore.kernel.org/linux-sound/20261216080323.19893-11-srinivas.kandagatla@oss.qualcomm.com/
 
 The sensor stack uses hexagonrpc, libssc and iio-sensor-proxy. Original sources,
 patch notices and the source records under packaging/sensors retain their

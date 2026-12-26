@@ -1,5 +1,5 @@
 [Unit]
-Description=Rotate stereo output across the tablet speakers
+Description=Swap stereo speaker channels on 180-degree rotation
 After=pipewire.service wireplumber.service
 PartOf=graphical-session.target
 

@@ -70,3 +70,52 @@ define(`AR_MODULE_TDM_RX',
 `                "NAME_PREFIX.tdm_rx$1_data"'
 `        ]'
 `}') dnl
+
+dnl AR_MODULE_TDM_TX_CFG(index, sg, container, iid, hw-type, hw-index, format,
+dnl                      slot-mask, slots, width, lane-mask, sync-source, data-oe,
+dnl                      sync-mode, invert-sync, data-delay, dst-iid)
+dnl Uses type "buffer" so snd-q6apm loads it through audioreach_widget_load_buffer()
+dnl without needing a separate Capture BE DAI widget for the folded VI-Sense graph.
+dnl Expects SectionData."NAME_PREFIX.tdm_tx<index>_cfg" last in private data
+dnl (matching module_mfc_cfg.m4).
+define(`AR_MODULE_TDM_TX_CFG',
+`SectionVendorTuples."NAME_PREFIX.tdm_tx$1_tuples" {'
+`        tokens "audioreach_tdm_tokens"'
+`        tuples."word.u32_data" {'
+`                AR_TKN_U32_MODULE_ID "0x0700100f"'
+`                AR_TKN_U32_MODULE_INSTANCE_ID STR($4)'
+`                AR_TKN_U32_MODULE_MAX_IP_PORTS "0"'
+`                AR_TKN_U32_MODULE_MAX_OP_PORTS "1"'
+`                AR_TKN_U32_MODULE_SRC_OP_PORT_ID "1"'
+`                AR_TKN_U32_MODULE_DST_IN_PORT_ID "2"'
+`                AR_TKN_U32_MODULE_SRC_INSTANCE_ID STR($4)'
+`                AR_TKN_U32_MODULE_DST_INSTANCE_ID STR($17)'
+`                AR_TKN_U32_MODULE_HW_IF_TYPE STR($5)'
+`                AR_TKN_U32_MODULE_HW_IF_IDX STR($6)'
+`                AR_TKN_U32_MODULE_FMT_DATA STR($7)'
+`                AR_TKN_U32_MODULE_SLOT_MASK STR($8)'
+`                AR_TKN_U16_MODULE_NSLOTS_PER_FRAME STR($9)'
+`                AR_TKN_U16_MODULE_SLOT_WIDTH STR($10)'
+`                AR_TKN_U32_MODULE_ACTIVE_LANE_MASK STR($11)'
+`                AR_TKN_U16_MODULE_SYNC_SRC STR($12)'
+`                AR_TKN_U16_MODULE_CTRL_DATA_OUT_ENABLE STR($13)'
+`                AR_TKN_U16_MODULE_SYNC_MODE STR($14)'
+`                AR_TKN_U16_MODULE_CTRL_INVERT_SYNC_PULSE STR($15)'
+`                AR_TKN_U16_MODULE_CTRL_SYNC_DATA_DELAY STR($16)'
+`        }'
+`}'
+`SectionData."NAME_PREFIX.tdm_tx$1_data" {'
+`        tuples "NAME_PREFIX.tdm_tx$1_tuples"'
+`}'
+`SectionWidget."NAME_PREFIX.tdm_tx$1" {'
+`        index STR($1)'
+`        type "buffer"'
+`        no_pm "true"'
+`        subseq "10"'
+`        data ['
+`                "NAME_PREFIX.sub_graph$2_data"'
+`                "NAME_PREFIX.container$3_data"'
+`                "NAME_PREFIX.tdm_tx$1_data"'
+`                "NAME_PREFIX.tdm_tx$1_cfg"'
+`        ]'
+`}') dnl

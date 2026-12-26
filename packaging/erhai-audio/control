@@ -14,6 +14,8 @@ Description: OnePlus Pad 2 Pro (erhai) audio topology and configuration
  .
  The internal speakers are available by default at the stock amplifier
  level of -2.5 dB. erhai-audio-speaker disable persistently withdraws them.
- The stock DSP speaker protection and tuning are not implemented; the
- amplifier chip protections do not replace excursion and voice-coil
- temperature control. USB headset support is still under development.
+ Requires a kernel with AudioReach Control Link and AWINIC SKTune support
+ plus locally extracted qcom/sm8750/erhai/sktune_{pre,rx}.bin for active
+ crossover (VI-Sense closed-loop protection is wired in the topology but not
+ yet verified on hardware); without those files, speaker playback fails
+ during prepare. USB headset support is still under development.

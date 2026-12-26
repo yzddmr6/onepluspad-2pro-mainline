@@ -21,8 +21,13 @@ WirePlumber 为本机扬声器输出设置 `channelmix.max-volume = 1.0`，它�
 ALSA 控件本身仍允许设到 360（0 dB）。
 
 AW88261 芯片自带过温、短路/过流与供电电压保护。未改动的板级 ACF 在 Amp5 与 Amp6 上启用了峰值 AGC，
-Amp0–3 没有。原厂 DSP 的振幅/音圈温度保护与逐路滤波都没有实现，因此音量与原厂一致不等于安全性一致，
-此前的短时听音也不能证明长时间满音量播放安全。默认开启的播放已通过听音确认。未使用其他机型的功放配置。
+Amp0–3 没有。拓扑接入了原厂 SKTune 主动分频与 VI-Sense 闭环保护，需配合支持 Control Link 与 SKTune 的内核，以及从本机 ColorOS 分区提取的 `sktune_{pre,rx}.bin`（原厂 `vendor_sun_mtp_acdb_cal.acdb` 具体路径随版本不同，仅限本机 `erhai`；该脚本暂未打进软件包，需在仓库源码目录下执行）：
+
+```sh
+sudo python3 tools/extract-sktune-blobs.py <vendor_sun_mtp_acdb_cal.acdb> /usr/lib/firmware/qcom/sm8750/erhai
+```
+
+缺失这两个文件时扬声器会在开始播放（prepare）阶段失败。若运行在不支持 Control Link / SKTune 的旧内核（`e87020348`）上，SKTune widget 与 `tdm_tx1` 仍会被装入图并随 `APM_CMD_GRAPH_OPEN` 下发（`q6apm.c` 忽略返回值），仅 Control Link token、SKTune 的 `set_media_format()` 配置/使能与 `tdm_tx1->data` 被跳过（旧内核运行时行为未实测）。当前硬件仅实测了 `-22.5 dB` 下的 4 频点分频，VI-Sense 闭环保护与长时间满音量安全性尚未验证。由于 2ch 前端位于 `SKTune RX` 之前，仅横屏 180° 互换左右声道，竖屏（90°/270°）不再按方向重排声道。未使用其他机型的功放配置。
 
 硬件参考：[AWINIC AW88261 数据手册第 22、24、34 页](https://doc.awinic.com/doc/20230609wm/c815e155-60b7-40fb-889b-676b02e67d0a.pdf)、
 本机的 `packaging/firmware/awinic/erhai/aw88261_acf.bin`，以及所固定内核中的 `aw88261_dev_reg_update()` 实现。

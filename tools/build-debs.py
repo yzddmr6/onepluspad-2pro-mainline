@@ -596,7 +596,13 @@ AR_TKN_U32_MODULE_ID = 200
 AR_TKN_U32_MODULE_INSTANCE_ID = 201
 AR_TPLG_MODULE_CFG_TYPE = 0x01001006    # SND_SOC_AR_TPLG_MODULE_CFG_TYPE
 AR_MODULE_ID_MFC = 0x07001015
+AR_MODULE_ID_TDM_SOURCE = 0x0700100F
+AR_MODULE_ID_SKTUNE_RX = 0x10013D01
 AR_PARAM_ID_CHMIXER_COEFF = 0x0800101F  # AudioReach chmixer_common_api.h
+AR_PARAM_ID_VI_CH_MAP = 0x0800108A      # TDM_SOURCE multi-channel VI-Sense channel map
+AR_PARAM_ID_SKTUNE_RX_META1 = 0x10013D30
+AR_PARAM_ID_SKTUNE_RX_META2 = 0x10013D48
+AR_TKN_U16_MODULE_NSLOTS_PER_FRAME = 265
 Q14_UNITY = 0x4000
 # The channel maps the kernel sends with every PCM and MFC media format:
 # audioreach_set_default_channel_mapping(), i.e. q6dsp_map_channels() in
@@ -692,25 +698,57 @@ def check_module_configs(blob):
     found = {}
     for name, private in topology_widgets(blob):
         tokens, config = module_config(name, private)
-        if config is None:
-            continue
         module = tokens.get(AR_TKN_U32_MODULE_ID)
-        if module != AR_MODULE_ID_MFC:
-            die(f'topology widget {name!r}: the kernel sends a module configuration '
-                f'only to MFC modules, not to {module:#x}' if module is not None else
+        if config is None:
+            if module == AR_MODULE_ID_SKTUNE_RX:
+                die(f'topology widget {name!r}: SKTune RX requires metadata config')
+            continue
+        if module not in (AR_MODULE_ID_MFC, AR_MODULE_ID_TDM_SOURCE, AR_MODULE_ID_SKTUNE_RX):
+            # Note: the kernel also forwards module->data for SMECNS_V2,
+            # which this board recipe does not use.
+            die(f'topology widget {name!r}: this validator accepts module configurations '
+                f'only for MFC, TDM_SOURCE or SKTune RX, not {module:#x}'
+                if module is not None else
                 f'topology widget {name!r}: module configuration without a module')
+        if len(config) % 8:
+            die(f'topology widget {name!r}: module configuration length {len(config)} is not 8-byte aligned')
         params, at = {}, 0
         while len(config) - at >= 16:
             iid, pid, psize, error = struct.unpack_from('<4I', config, at)
             if iid != tokens.get(AR_TKN_U32_MODULE_INSTANCE_ID) or error:
                 die(f'topology widget {name!r}: parameter {pid:#x} addresses instance '
                     f'{iid:#x}, not its own')
+            if pid in params:
+                die(f'topology widget {name!r}: duplicate parameter {pid:#x}')
+            padded = (psize + 7) & ~7
+            if at + 16 + padded > len(config):
+                die(f'topology widget {name!r}: parameter {pid:#x} padded size {padded} exceeds config length {len(config) - at - 16}')
             payload = config[at + 16:at + 16 + psize]
-            if len(payload) != psize or psize % 4:
+            allow_2b = (module == AR_MODULE_ID_TDM_SOURCE and pid == AR_PARAM_ID_VI_CH_MAP)
+            if psize % (2 if allow_2b else 4):
                 die(f'topology widget {name!r}: parameter {pid:#x} size {psize}')
+            if module == AR_MODULE_ID_TDM_SOURCE:
+                if pid != AR_PARAM_ID_VI_CH_MAP or psize < 2:
+                    die(f'topology widget {name!r}: unexpected TDM_SOURCE parameter {pid:#x}')
+                num_ch = struct.unpack_from('<H', payload, 0)[0]
+                nslots = tokens.get(AR_TKN_U16_MODULE_NSLOTS_PER_FRAME)
+                if num_ch == 0 or psize != 2 + 2 * num_ch or nslots is None or num_ch != nslots:
+                    die(f'topology widget {name!r}: VI channel map count {num_ch} '
+                        f'size {psize} disagrees with nslots {nslots}')
+            elif module == AR_MODULE_ID_SKTUNE_RX:
+                expected_sz = {AR_PARAM_ID_SKTUNE_RX_META1: 8,
+                               AR_PARAM_ID_SKTUNE_RX_META2: 4}.get(pid)
+                if expected_sz is None or psize != expected_sz:
+                    die(f'topology widget {name!r}: unexpected SKTune RX parameter '
+                        f'{pid:#x} size {psize}')
             params[pid] = (chmixer_tables(name, payload) if pid == AR_PARAM_ID_CHMIXER_COEFF
                            else payload)
-            at += 16 + ((psize + 7) & ~7)
+            at += 16 + padded
+        if module == AR_MODULE_ID_SKTUNE_RX:
+            expected_pids = {AR_PARAM_ID_SKTUNE_RX_META1, AR_PARAM_ID_SKTUNE_RX_META2}
+            if set(params) != expected_pids:
+                die(f'topology widget {name!r}: SKTune RX must carry both '
+                    f'{sorted(hex(p) for p in expected_pids)}, got {sorted(hex(p) for p in params)}')
         if config[at:].strip(b'\0') or not params:
             die(f'topology widget {name!r}: module configuration does not parse')
         for out_map, in_map, _ in params.get(AR_PARAM_ID_CHMIXER_COEFF, ()):

@@ -148,7 +148,7 @@
 | 功能 | 器件 / 实现 | 状态 | 范围与限制 |
 |---|---|---|---|
 | 内置麦克风 | WCD939x / ALSA / PipeWire | ✅ | 默认输入与双通道采集可用，支持睡眠前后录音。 |
-| 扬声器 | 六颗 AW88261 功放 / AudioReach | 🟡 | 扬声器默认开启，可持久关闭；缺少原厂 DSP 扬声器保护。见[日用配置](docs/DAILY.md)。 左右声道随屏幕方向切换。 |
+| 扬声器 | 六颗 AW88261 功放 / AudioReach + SKTune | 🟡 | 扬声器默认开启，可持久关闭；需配合支持 Control Link 与 SKTune 的内核及从本机原厂 ACDB 提取至 `/usr/lib/firmware/qcom/sm8750/erhai/` 的 `sktune_{pre,rx}.bin`（见[日用配置](docs/DAILY.md)）。缺失这两个文件时扬声器会在开始播放（prepare）阶段失败。当前仅实测了 `-22.5 dB` 下的 4 频点分频，VI-Sense 闭环保护尚未真机验证。2ch 前端仅在横屏 180° 互换左右声道，竖屏（90°/270°）不再随方向切换声道。 |
 | USB-C 模拟音频 | WCD939x 耳机通路 | ❌ | 模拟转接头与耳麦检测未实现；数字 USB 音频见上表。 |
 | 桌面播放器播放视频 | Ubuntu GStreamer 软件包 / Iris | ✅ | 默认播放器 Showtime 用硬件解码播放 H.264、H.265 与 VP9，支持拖动进度后继续播放。 |
 | 视频硬件编解码 | Qualcomm Iris | ✅ | H.264、H.265 与 VP9 硬件解码（默认播放器经 GStreamer、Firefox 经 VA-API），以及 H.264、H.265 硬件编码。 |
